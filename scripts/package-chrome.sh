@@ -12,18 +12,19 @@ fi
 scratch="$(mktemp -d)"
 trap 'rm -rf "$scratch"' EXIT
 npm run build -- "$scratch/extension"
-mkdir -p artifacts
+output="${1:-artifacts}"
+mkdir -p "$output"
 artifact="ED-Tools-$version.zip"
 (
   cd "$scratch/extension"
   zip -q -r "$scratch/$artifact" . -x '*.DS_Store'
 )
-mv "$scratch/$artifact" "artifacts/$artifact"
-node - "$artifact" <<'JS'
+mv "$scratch/$artifact" "$output/$artifact"
+node - "$output/$artifact" "$artifact" <<'JS'
 const {createHash} = require('node:crypto');
 const {readFileSync, writeFileSync} = require('node:fs');
-const artifact = process.argv[2];
-const checksum = createHash('sha256').update(readFileSync('artifacts/' + artifact)).digest('hex');
-writeFileSync('artifacts/' + artifact + '.sha256', checksum + '  ' + artifact + '\n');
+const [path, artifact] = process.argv.slice(2);
+const checksum = createHash('sha256').update(readFileSync(path)).digest('hex');
+writeFileSync(path + '.sha256', checksum + '  ' + artifact + '\n');
 JS
-printf 'Packaged artifacts/%s and its SHA-256 file.\n' "$artifact"
+printf 'Packaged %s and its SHA-256 file.\n' "$output/$artifact"

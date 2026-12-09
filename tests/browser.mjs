@@ -95,9 +95,18 @@ export async function pageTools(context, page) {
     cropVisible: async () => Boolean(await findClass('crop')),
     async clickFloatingTool(label) {
       await page.mouse.move(5, 5);
-      const { x, y } = await orbPosition();
-      await page.mouse.move(x, y);
-      await until(() => style('menu', 'function () { return !this.inert }'), 'floating tool menu');
+      let hovered;
+      await until(async () => {
+        const position = await orbPosition();
+        // Opening Chrome's side panel can resize the page after it is ready.
+        if (!hovered || Math.hypot(position.x - hovered.x, position.y - hovered.y) > 1) {
+          await page.mouse.move(position.x, position.y);
+          hovered = position;
+          return false;
+        }
+        return style('menu', 'function () { return !this.inert }');
+      }, 'floating tool menu');
+      const { x } = hovered;
       const menu = await findClass('menu');
       const { object } = await cdp.send('DOM.resolveNode', { backendNodeId: menu.backendNodeId });
       const { result } = await cdp.send('Runtime.callFunctionOn', {

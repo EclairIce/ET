@@ -7,6 +7,9 @@
     "build": "node build.mjs",
     "check": "tsc --noEmit",
     "package:chrome": "bash scripts/package-chrome.sh",
+    "release": "node scripts/release.mjs",
+    "release:chrome": "node --env-file-if-exists=.env.chrome-store scripts/chrome-web-store.mjs",
+    "version": "node scripts/release.mjs sync-version",
     "test": "npm run check && npm run build && npm run test:browser",
     "test:browser": "node --test --test-concurrency=1 tests/*.test.mjs",
     "hooks:install": "git config --local core.hooksPath scripts/git-hooks"

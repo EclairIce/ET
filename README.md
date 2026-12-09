@@ -45,4 +45,5 @@ English and Simplified Chinese strings are in \`static/_locales\`. When you add 
 
 - [Technical implementation](docs/技术实现方案.md)
 - [System architecture](docs/系统架构.md)
+- [Release commands for maintainers](docs/版本发布.md)
 - [Chrome Web Store submission](docs/Chrome应用商店上架.md)

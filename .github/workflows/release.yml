@@ -1,10 +1,12 @@
-name: Package and publish Chrome extension
+name: Publish ED Tools on GitHub
 
 on:
-  push:
-    tags:
-      - 'v*.*.*'
   workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing version tag, for example v0.1.2
+        required: true
+        type: string
 
 permissions:
   contents: write
@@ -12,29 +14,25 @@ permissions:
 jobs:
   release:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 12
     steps:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with:
           fetch-depth: 0
           persist-credentials: false
       - name: Select the tagged source
-        id: source
+        env:
+          RELEASE_TAG: ${{ inputs.tag }}
         run: |
-          if [[ "$GITHUB_REF_TYPE" == "tag" ]]; then
-            tag="$GITHUB_REF_NAME"
-          else
-            tag="$(git describe --tags --match 'v*.*.*' --abbrev=0)"
-          fi
-          git checkout --detach "$tag"
+          [[ "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          git checkout --detach "refs/tags/$RELEASE_TAG"
           version="$(node -p 'require("./static/manifest.json").version')"
-          [[ "$tag" == "v$version" ]]
-          printf 'tag=%s\nversion=%s\n' "$tag" "$version" >> "$GITHUB_OUTPUT"
-      - name: Check whether this version is already released
+          [[ "$RELEASE_TAG" == "v$version" ]]
+      - name: Check whether the Release already exists
         id: publication
         env:
           GH_TOKEN: ${{ github.token }}
-          RELEASE_TAG: ${{ steps.source.outputs.tag }}
+          RELEASE_TAG: ${{ inputs.tag }}
         run: |
           if gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             printf 'needed=false\n' >> "$GITHUB_OUTPUT"
@@ -51,23 +49,13 @@ jobs:
       - if: steps.publication.outputs.needed == 'true'
         run: npx playwright install --with-deps chromium
       - if: steps.publication.outputs.needed == 'true'
-        run: npm test
-      - if: steps.publication.outputs.needed == 'true'
-        run: npm run package:chrome
-      - name: Publish the release
+        run: npm run release -- prepare
+      - name: Publish the verified package
         if: steps.publication.outputs.needed == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
-          RELEASE_TAG: ${{ steps.source.outputs.tag }}
-          RELEASE_VERSION: ${{ steps.source.outputs.version }}
+          RELEASE_TAG: ${{ inputs.tag }}
         run: |
-          if gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            printf 'Release %s is already published.\n' "$RELEASE_TAG"
-            exit 0
-          fi
-          artifact="artifacts/ED-Tools-$RELEASE_VERSION.zip"
-          notes="$RUNNER_TEMP/et-release-notes.md"
+          notes="$RUNNER_TEMP/ed-release-notes.md"
           git for-each-ref --format='%(contents)' "refs/tags/$RELEASE_TAG" > "$notes"
-          gh release create "$RELEASE_TAG" "$artifact" "$artifact.sha256" \
-            --repo "$GITHUB_REPOSITORY" --verify-tag --notes-file "$notes" \
-            --title "ED Tools $RELEASE_VERSION"
+          npm run release -- github "$notes"

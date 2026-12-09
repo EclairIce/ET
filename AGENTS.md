@@ -1,4 +1,4 @@
-# Eclair Tools 项目协作规则
+# ED Tools 项目协作规则
 
 ## 需求和代码
 
@@ -12,6 +12,10 @@
 1. 首次准备时运行 `npm ci` 和 `npx playwright install chromium`。需要安装 Chromium 系统依赖的 Linux 环境可用 `npx playwright install --with-deps chromium`。截图和 AI 确认测试需要 OpenSSL 来生成仅供测试的临时证书。
 2. 每次提交前运行 `npm test`。它执行 TypeScript 检查、生成扩展并运行浏览器回归测试。在本仓库运行 `npm run hooks:install` 可启用提交钩子。钩子检查 Git 已暂存的快照时使用本机已安装的依赖。修改依赖后先运行 `npm ci`。
 3. 检查失败时先分析并修复，再完整重跑。不能以跳过或删除失败的用例代替修复。GitHub 的分支推送、PR 和新版本发布也运行回归检查。
+
+## 版本发布
+
+按[版本发布流程](docs/版本发布.md)准备并验证安装包。Chrome 商店与 GitHub Release 使用同一份 ZIP。Chrome 送审和审核后公开发布分别执行。
 
 ## 用户反馈的回归测试
 
