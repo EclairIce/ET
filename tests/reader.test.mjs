@@ -83,6 +83,52 @@ test('X timeline translates the visible and newly loaded posts and then restores
   assert.deepEqual(requested, [...Object.values(posts), posts.first, posts.second]);
 });
 
+test('X profile and post detail translate article text without legacy test IDs', { timeout: 35000 }, async t => {
+  const { context, page } = await startExtension(t);
+  const profileUrl = 'https://x.com/ReadingRoom';
+  const detailUrl = profileUrl + '/status/101';
+  const requested = [];
+  const englishPost = '<article><div lang="en">Published by the reading room</div>'
+    + '<div class="post-body" id="post-body" lang="en">' + posts.first + '</div></article>';
+  const timeline = '<ul><li><div role="link">' + englishPost + '</div></li>'
+    + '<li><div role="link"><article><div class="post-body" lang="zh">这一条已经是中文。</div></article></div></li></ul>';
+  let profileLoading = false;
+  await context.route(url => url.href === profileUrl || url.href === detailUrl, route => route.fulfill({
+    contentType: 'text/html; charset=utf-8',
+    body: '<!doctype html><html lang="zh"><style>.post-body{white-space:pre-wrap}</style>'
+      + '<main>' + (route.request().url() === detailUrl ? englishPost : profileLoading ? '' : timeline) + '</main>'
+      + '<aside><article><div class="post-body" lang="en">This is a suggested story outside the main column.</div></article></aside>'
+  }));
+  await context.route('https://translate.googleapis.com/translate_a/single**', async route => {
+    const source = new URL(route.request().url()).searchParams.get('q');
+    requested.push(source);
+    await route.fulfill({ json: [[['图书馆九点开门。', source]]] });
+  });
+
+  await page.goto(profileUrl);
+  const tools = await pageTools(context, page);
+  const translation = page.locator('#post-body + [data-et-translation]');
+  await tools.clickOrb();
+  await translation.getByText('图书馆九点开门。').waitFor();
+  assert.equal(await tools.notice(), undefined);
+  assert.deepEqual(requested, [posts.first]);
+
+  profileLoading = true;
+  await page.reload();
+  await until(async () => (await tools.status())?.endsWith('等待正文'), 'X remembers translation while the timeline is empty');
+  await page.locator('main').evaluate((node, html) => { node.innerHTML = html; }, timeline);
+  await translation.getByText('图书馆九点开门。').waitFor();
+  assert.equal(await tools.notice(), undefined);
+  assert.deepEqual(requested, [posts.first, posts.first]);
+
+  await page.goto(detailUrl);
+  await translation.getByText('图书馆九点开门。').waitFor();
+  assert.deepEqual(requested, [posts.first, posts.first, posts.first]);
+  await tools.clickOrb();
+  await until(async () => (await tools.status())?.endsWith('原文'), 'X post returns to its original text');
+  assert.equal(await translation.count(), 0);
+});
+
 test('refresh keeps site translation active while the article loads and its title changes', { timeout: 35000 }, async t => {
   const { context, page } = await startExtension(t);
   const url = 'https://reader.example/hours';

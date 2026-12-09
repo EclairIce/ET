@@ -10,8 +10,8 @@ const skip = 'pre,code,kbd,samp,script,style,noscript,textarea,input,select,[con
 const excluded = 'nav,aside,footer,[role="navigation"],[role="complementary"],[id*="comment" i],[class~="comments"],[id*="related" i]';
 const xHost = /(^|\.)(x\.com|twitter\.com)$/.test(location.hostname);
 const xPrimaryColumn = '[data-testid="primaryColumn"]';
-const xTweetText = '[data-testid="tweetText"]';
-const xPost = 'article[data-testid="tweet"],article[role="article"]';
+const xLegacyPostBody = 'article[data-testid="tweet"] [data-testid="tweetText"],article[role="article"] [data-testid="tweetText"]';
+const xPostBody = xLegacyPostBody + ',article div[lang]';
 const utf8 = new TextEncoder();
 const clean = (text: string) => text.replace(/\s+/g, ' ').trim();
 const paragraphs = (text: string) => text.split(/\r?\n+/).map(clean).filter(Boolean);
@@ -103,19 +103,23 @@ export class Reader {
     }
     return document.body;
   }
-  private isXTimeline() {
-    return xHost && (location.pathname === '/home' || document.querySelector<HTMLElement>(xTweetText)?.closest(xPost) != null);
-  }
-
-  private readingRoot() {
-    if (!this.xTimeline) return this.main();
+  private xColumn() {
     return document.querySelector<HTMLElement>(xPrimaryColumn)
       ?? document.querySelector<HTMLElement>('main, [role=main]') ?? document.body;
   }
+  private isXTimeline() {
+    return xHost && (location.pathname === '/home' || this.xColumn().querySelector(xPostBody) !== null);
+  }
+
+  private readingRoot() {
+    return this.xTimeline ? this.xColumn() : this.main();
+  }
 
   private tweetNodes(scope: HTMLElement) {
-    return [scope, ...scope.querySelectorAll<HTMLElement>(xTweetText)].filter(node =>
-      node.matches(xTweetText) && node.closest(xPost) && !node.closest(skip) && !node.closest(excluded) && this.visible(node));
+    // The new layout marks its post text with lang and preserves author line breaks.
+    return [scope, ...scope.querySelectorAll<HTMLElement>(xPostBody)].filter(node =>
+      node.matches(xPostBody) && !node.closest(skip) && !node.closest(excluded) && this.visible(node)
+      && (node.matches(xLegacyPostBody) || getComputedStyle(node).whiteSpace === 'pre-wrap'));
   }
 
   private visible(node: HTMLElement) {
@@ -258,14 +262,14 @@ export class Reader {
       const removed = [...change.removedNodes];
       if (change.type !== 'childList' || added.length || removed.some(nonTool)) {
         if (wholePage || this.root.contains(parent)) {
-          const changedBlock = tweetScope ? parent.closest<HTMLElement>(xTweetText) : parent.closest<HTMLElement>(bodyBlocks + ',' + proseBlocks);
+          const changedBlock = tweetScope ? parent.closest<HTMLElement>(xPostBody) : parent.closest<HTMLElement>(bodyBlocks + ',' + proseBlocks);
           touched.add(changedBlock ?? parent);
         }
         for (const node of added) if (node instanceof HTMLElement && (wholePage || this.root.contains(node))) touched.add(node);
       }
     }
     for (const [node, block] of this.blocks) {
-      if (!node.isConnected || !wholePage && !this.root.contains(node) || tweetScope && !node.matches(xTweetText)) {
+      if (!node.isConnected || !wholePage && !this.root.contains(node) || tweetScope && !node.matches(xPostBody)) {
         this.detach(block);
         this.intersection.unobserve(node);
         this.blocks.delete(node);

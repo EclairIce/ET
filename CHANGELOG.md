@@ -3,7 +3,9 @@
 ## 未发布 · Unreleased
 
 - 修复开启网页翻译后刷新时误弹「没有找到正文」的问题。正文稍后载入时会继续翻译。
+- 支持 X 新版网页的帖子正文，修复英文帖子可见时仍提示「没有找到正文」的问题。
 - Fixed page translation on reload when a site loads its article after the initial page render.
+- Fixed translation of visible posts in the new X web layout.
 
 ## 0.1.2 · 2026-12-10
 
