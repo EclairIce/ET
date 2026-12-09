@@ -1,0 +1,21 @@
+# ED Tools 版本更新记录 · Changelog
+
+## 未发布 · Unreleased
+
+- 在网站上开启网页翻译后，刷新或载入同站的新页面会自动翻译。点 ET 关闭后，后续打开同站页面会显示原文。整页自定义文本 AI 仍由用户手动开启。
+- Page translation remembers your choice for each site. Reload or open another page on that site to resume translation. Turn it off to show the original on future visits. Full-page custom text AI still starts manually.
+
+## 0.1.1 · 2026-12-09
+
+- 扩展更名为 ED Tools，界面支持简体中文和英文，随 Chrome 界面语言切换。
+- 部分段落翻译失败时保留成功的译文，并可单独重试。划词可在原处使用 AI 翻译，截图支持从工具栏直接框选或从 ET 菜单粘贴。
+- Renamed the extension to ED Tools and added English and Simplified Chinese interfaces. Successful passages stay visible when some translations fail. Added in-place AI selection translation and more ways to start screenshot translation.
+
+[GitHub Release v0.1.1](https://github.com/Eclair732/ET/releases/tag/v0.1.1)
+
+## 0.1.0 · 2026-12-09
+
+- 首次公开发布。提供网页双语、划词翻译、文章总结、截图翻译、二维码识别与生成，以及经典和 Active Theory 两套主题。
+- First public release with bilingual reading, selection translation, article summaries, screenshot translation, QR scanning and creation, and two themes.
+
+[GitHub Release v0.1.0](https://github.com/Eclair732/ET/releases/tag/v0.1.0)

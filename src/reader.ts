@@ -1,5 +1,5 @@
 import { t } from './i18n';
-import { call, type Article, type Batch, type Prefs, type Engine, type Segment, type Task, type Translation, type Usage, errorText, engines, isOpenEngine, languagePair, directionLabels } from './contracts';
+import { call, type Article, type Batch, type Prefs, type Engine, type SiteTranslationEngine, type Segment, type Task, type Translation, type Usage, errorText, engines, isOpenEngine, isSiteTranslationEngine, languagePair, directionLabels } from './contracts';
 import { batchLimits } from './providers';
 import { localStatus, localTranslate } from './local';
 
@@ -483,7 +483,19 @@ export class Reader {
   }
   async toggle(panelReady = false) {
     this.checkArticle();
-    if (this.enabled) { this.close(); return; }
+    const wasEnabled = this.enabled;
+    const engine = this.engine;
+    const saving = call({ action: 'saveSiteTranslation', engine: !wasEnabled && isSiteTranslationEngine(engine) ? engine : null })
+      .catch(error => this.notice(t('siteTranslationCouldNotSave', errorText(error))));
+    if (wasEnabled) this.close();
+    else await this.start(panelReady);
+    await saving;
+  }
+  async restore(engine: SiteTranslationEngine) {
+    if (engine !== this.engine) this.selectEngine(engine);
+    await this.start(false, true);
+  }
+  private async start(panelReady: boolean, restoring = false) {
     const engine = this.engine;
     if (engine !== 'local' && !isOpenEngine(engine) && !this.prefs.configured.includes(engine)) {
       this.change(false, 'translationFailed');
@@ -506,6 +518,7 @@ export class Reader {
     if (!panelReady && engine === 'local' && await localStatus(this.prefs.webDirection).catch(() => 'unavailable') !== 'available') {
       if (generation !== this.generation) return;
       this.close();
+      if (restoring) return;
       this.change(false, 'translationFailed');
       this.notice(t('localPairNotReady', directionLabels[this.prefs.webDirection]), [
         [t('openOnDeviceSettings'), () => void call({ action: 'localPanel', direction: this.prefs.webDirection }).catch(error => this.notice(errorText(error)))],

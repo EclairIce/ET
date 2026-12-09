@@ -18,7 +18,7 @@ Requires desktop Chrome 138 or newer. The extension follows Chrome's display lan
 
 | To do this | Use this |
 | --- | --- |
-| Read a page in both languages | Click ET to show translations, then click again to show only the original. Set the default provider, translation direction, and scope in **Reading settings**. |
+| Read a page in both languages | Click ET to turn translation on or off for the site. Reloading restores the last choice. When it resumes, ED Tools uses the provider you enabled for that site. Full-page custom text AI is started manually. |
 | Translate selected text | Highlight text and use the context menu or your selection shortcut. If you have configured a text model, you can ask it to retranslate the selection. |
 | Translate text in an image | Use **Screenshot translation** in the toolbar to select part of the page, or open it from the ET menu and paste an image. Preview the image and prompt before sending, or turn on immediate sending in Settings. |
 | Summarize an article | Hover over ET and select **Summarize article**. Review the source text and prompt. The summary can link back to matching passages and be copied as Markdown. |
@@ -45,5 +45,6 @@ English and Simplified Chinese strings are in \`static/_locales\`. When you add 
 
 - [Technical implementation](docs/技术实现方案.md)
 - [System architecture](docs/系统架构.md)
+- [Changelog](CHANGELOG.md)
 - [Release commands for maintainers](docs/版本发布.md)
 - [Chrome Web Store submission](docs/Chrome应用商店上架.md)

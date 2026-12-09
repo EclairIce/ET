@@ -170,19 +170,20 @@ test('the settings page refreshes the Chromium shortcut without being reloaded',
 });
 
 
-test('the webpage engine shown in settings is used after reload and popup choices are temporary', { timeout: 35000 }, async t => {
+test('the toolbar and floating button remember translation for each site', { timeout: 35000 }, async t => {
   const { context, page, extension } = await startExtension(t);
   const requests = [];
   const news = 'The library announced new opening hours.';
   const manual = 'Use the following command to start the application.';
   const newsUrl = 'https://news.example/story';
   const docsUrl = 'https://docs.example/install';
+  const anotherDocsUrl = 'https://docs.example/setup';
   await context.route(newsUrl, route => route.fulfill({
     contentType: 'text/html; charset=utf-8',
     body: '<!doctype html><html lang="en"><main><article><p id="body">' + news + '</p></article>'
       + '<aside><p>Read more stories from our editors.</p></aside></main></html>'
   }));
-  await context.route(docsUrl, route => route.fulfill({
+  await context.route(url => [docsUrl, anotherDocsUrl].includes(url.href), route => route.fulfill({
     contentType: 'text/html; charset=utf-8',
     body: '<!doctype html><html lang="en"><nav><p>Jump to another page.</p></nav><main><p id="body">' + manual
       + '</p><pre><code>npm run start</code></pre></main></html>'
@@ -224,7 +225,8 @@ test('the webpage engine shown in settings is used after reload and popup choice
   await settings.locator('.engine-overview').getByText('微软网页翻译', { exact: true }).waitFor();
 
   await page.goto(docsUrl);
-  await until(async () => (await tools.status())?.includes('微软网页翻译'), 'chosen provider for a technical page');
+  await until(async () => (await tools.status())?.includes('微软网页翻译') && (await tools.status())?.endsWith('原文'), 'another site starts in the original');
+  assert.equal(requests.length, 1);
   await tools.clickOrb();
   await translated.getByText('微软译文。').waitFor();
   assert.deepEqual(requests[1], ['microsoft-web', 'zh-Hans', manual]);
@@ -238,15 +240,30 @@ test('the webpage engine shown in settings is used after reload and popup choice
   assert.equal(await popupEngine.inputValue(), 'microsoft-web');
   await popupEngine.selectOption('mymemory');
   await popup.getByText('本页使用「MyMemory」。').waitFor();
-  await tools.clickOrb();
-  await translated.getByText('临时服务译文。').waitFor();
 
   await page.reload();
-  await until(async () => (await tools.status())?.includes('微软网页翻译'), 'refresh restores saved default');
-  await tools.clickOrb();
   await translated.getByText('微软译文。').waitFor();
+  await popup.reload();
+  await page.bringToFront();
+  await until(async () => !await popupEngine.isDisabled(), 'popup reads the restored provider');
+  assert.equal(await popupEngine.inputValue(), 'microsoft-web');
+  await popupEngine.selectOption('mymemory');
+  await popup.getByText('本页使用「MyMemory」。').waitFor();
+  await popup.getByRole('button', { name: /切换双语/ }).click();
+  await translated.getByText('临时服务译文。').waitFor();
+
+  await page.goto(anotherDocsUrl);
+  await translated.getByText('临时服务译文。').waitFor();
+  await tools.clickOrb();
+  await until(async () => await translated.count() === 0, 'turning translation off removes the translation');
+  await page.goto(docsUrl);
+  await until(async () => (await tools.status())?.includes('微软网页翻译') && (await tools.status())?.endsWith('原文'), 'closing clears the remembered provider and mode');
+  assert.equal(await translated.count(), 0);
+  await page.goto(newsUrl);
+  await translated.getByText('谷歌译文。').waitFor();
   assert.deepEqual(requests, [
     ['google-legacy', 'zh-CN', news], ['microsoft-web', 'zh-Hans', manual],
-    ['mymemory', 'en|zh-CN', manual], ['microsoft-web', 'zh-Hans', manual]
+    ['microsoft-web', 'zh-Hans', manual], ['mymemory', 'en|zh-CN', manual],
+    ['mymemory', 'en|zh-CN', manual], ['google-legacy', 'zh-CN', news]
   ]);
 });

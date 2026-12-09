@@ -1,8 +1,8 @@
 import { t } from './i18n';
-import { accept, reject, call, pageCall, tools, isEngine, isOpenEngine, isWebDirection, type Batch, type Crop, type Task, type Tool } from './contracts';
+import { accept, reject, call, pageCall, tools, isEngine, isOpenEngine, isSiteTranslationEngine, isWebDirection, type Batch, type Crop, type Task, type Tool } from './contracts';
 import { aiTranslate, batchLimits, machineTranslate } from './providers';
 import { publicTranslate } from './public-translation';
-import { prefs, profile, restrictStorage, savePrefs } from './store';
+import { prefs, profile, restrictStorage, savePrefs, saveSiteTranslation, siteTranslation } from './store';
 
 const extension = chrome.runtime.getURL('');
 const requests = new Map<string, AbortController>();
@@ -176,6 +176,11 @@ chrome.runtime.onMessage.addListener((message, sender, reply) => {
     }
     if (!page) throw new Error(t('unsupportedRequestOrigin'));
     const identity = sender.documentId!;
+    if (action === 'siteTranslation') return siteTranslation(new URL(sender.url!).origin);
+    if (action === 'saveSiteTranslation' && (message.engine === null || isSiteTranslationEngine(message.engine))) {
+      await saveSiteTranslation(new URL(sender.url!).origin, message.engine);
+      return true;
+    }
     if (action === 'cancel') {
       requests.get(identity + ':' + message.requestId)?.abort();
       void call({ action: 'panel:cancel', tabId, requestId: message.requestId, documentId: identity }).catch(() => {});

@@ -67,11 +67,20 @@ test('X timeline translates the visible and newly loaded posts and then restores
   assert.equal(await translation('appended').count(), 1);
   assert.deepEqual(requested, Object.values(posts));
 
+  await page.evaluate(() => scrollTo(0, 0));
+  await page.reload();
+  for (const id of ['first', 'second']) await translation(id).getByText('译文 ' + id).waitFor();
+  assert.deepEqual(requested, [...Object.values(posts), posts.first, posts.second]);
+
   await tools.clickOrb();
   await until(async () => await page.locator('[data-et-translation]').count() === 0, 'all translations removed');
+  await page.reload();
+  await until(async () => (await tools.status())?.endsWith('原文'), 'reload shows the original after turning translation off');
   await page.locator('#first').scrollIntoViewIfNeeded();
+  await page.locator('#below').scrollIntoViewIfNeeded();
   await page.locator('#appended').scrollIntoViewIfNeeded();
   assert.equal(await page.locator('[data-et-translation]').count(), 0);
+  assert.deepEqual(requested, [...Object.values(posts), posts.first, posts.second]);
 });
 
 test('web translation uses the selected direction and ignores a reply after turning it off', { timeout: 35000 }, async t => {

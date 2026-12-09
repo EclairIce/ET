@@ -1,4 +1,4 @@
-import { defaults, isWebDirection, type Prefs, type Profile, type ProfileId } from './contracts';
+import { defaults, isSiteTranslationEngine, isWebDirection, type Prefs, type Profile, type ProfileId, type SiteTranslationEngine } from './contracts';
 
 export const profileIds: ProfileId[] = ['azure', 'google', 'youdao', 'text', 'vision'];
 export const restrictStorage = () => chrome.storage.local.setAccessLevel({ accessLevel: 'TRUSTED_CONTEXTS' });
@@ -18,6 +18,19 @@ export async function savePrefs(update: Partial<Omit<Prefs, 'configured' | 'text
   const { preferences } = await chrome.storage.local.get('preferences');
   await chrome.storage.local.set({ preferences: { ...(preferences as Partial<Prefs> | undefined), ...update } });
 }
+
+const siteTranslationKey = (origin: string) => 'siteTranslation:' + origin;
+export async function siteTranslation(origin: string): Promise<SiteTranslationEngine | null> {
+  const key = siteTranslationKey(origin);
+  const engine: unknown = (await chrome.storage.local.get(key))[key];
+  return isSiteTranslationEngine(engine) ? engine : null;
+}
+export async function saveSiteTranslation(origin: string, engine: SiteTranslationEngine | null) {
+  const key = siteTranslationKey(origin);
+  if (engine === null) await chrome.storage.local.remove(key);
+  else await chrome.storage.local.set({ [key]: engine });
+}
+
 export async function profile(id: ProfileId): Promise<Profile | undefined> {
   const key = 'profile:' + id;
   const session = await chrome.storage.session.get(key);

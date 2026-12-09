@@ -92,6 +92,9 @@
   "cannotStartWebTranslation": {
     "message": "无法开始网页翻译。"
   },
+  "siteTranslationCouldNotSave": {
+    "message": "无法保存本站的翻译设置。$1"
+  },
   "capturedImageToSend": {
     "message": "待发送的截图选区"
   },
@@ -1080,7 +1083,7 @@
     "message": "网页翻译方向"
   },
   "webTranslationProviderHint": {
-    "message": "工具栏的「本页翻译服务」可临时切换。选自定义文本 AI 时，网页和划词使用已配置的文本模型。"
+    "message": "可在工具栏切换本页翻译服务。开启网页翻译后，ET 记住所用服务，刷新本站时自动翻译。使用自定义文本 AI 翻译整页时需手动开启。"
   },
   "webTranslationScope": {
     "message": "网页翻译范围"

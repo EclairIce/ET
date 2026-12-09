@@ -1,7 +1,7 @@
 import { t } from './i18n';
 import css from './content.css';
 import { toolIcons } from './tool-icons';
-import { accept, reject, call, button, defaults, element, errorText, isEngine, engineLabel, directionLabels, tools, type Crop, type Prefs, type Tool, type Viewport } from './contracts';
+import { accept, reject, call, button, defaults, element, errorText, isEngine, engineLabel, directionLabels, tools, type Crop, type Prefs, type SiteTranslationEngine, type Tool, type Viewport } from './contracts';
 import { localStatus } from './local';
 import { Reader, type ReadingPhase } from './reader';
 
@@ -30,11 +30,11 @@ function mount() {
     setOpen(false);
     flashService();
     toast?.remove();
-    if (preferencesReady) {
+    if (readingReady) {
       void reader.toggle().catch(reportToggleFailure);
     } else {
       serviceNote.textContent = t('readingTranslationSettings');
-      void refresh().then(() => reader.toggle()).catch(reportToggleFailure);
+      void initializeReading.then(() => readingReady ? undefined : refresh()).then(() => reader.toggle()).catch(reportToggleFailure);
     }
   });
   orb.className = 'orb'; orb.style.backgroundImage = 'url("' + chrome.runtime.getURL('et.png') + '")';
@@ -61,7 +61,7 @@ function mount() {
   let selectionText: string | undefined;
   let keepSelectionToast: HTMLElement | undefined;
   let imageClick: HTMLImageElement | undefined;
-  let preferencesReady = false;
+  let readingReady = false;
   let settingsRevision = 0;
   let latestSettingsRead: Promise<void> | undefined;
   let phase: ReadingPhase = 'original';
@@ -161,7 +161,6 @@ function mount() {
     const revision = ++settingsRevision;
     const read = call<Prefs>({ action: 'settings' }).then(next => {
       if (revision !== settingsRevision) return latestSettingsRead;
-      preferencesReady = true;
       const previousEngine = reader.engine, previousArea = reader.prefs.area, previousDirection = reader.prefs.webDirection;
       const modelChanged = previousEngine === 'text' && reader.prefs.textModel !== next.textModel;
       reader.prefs = next;
@@ -172,7 +171,12 @@ function mount() {
     latestSettingsRead = read;
     return read;
   }
-  void refresh().catch(() => {});
+  const initializeReading = Promise.all([
+    refresh(), call<SiteTranslationEngine | null>({ action: 'siteTranslation' }).catch(() => null)
+  ]).then(([, engine]) => {
+    readingReady = true;
+    if (engine && !stage.hidden) void reader.restore(engine).catch(reportToggleFailure);
+  }).catch(() => {});
   chrome.storage.onChanged.addListener(() => { void refresh().catch(() => {}); });
 
   async function openTool(tool: Tool) {
@@ -429,10 +433,10 @@ function mount() {
         case 'cancelCrop':
           if (activeCrop?.token === message.token) cancelCrop();
           return true;
-        case 'localRetry': if (!reader.enabled && reader.engine === 'local') void reader.toggle(true); return true;
+        case 'localRetry': if (!reader.enabled && reader.engine === 'local') await reader.toggle(true); return true;
         case 'tryGoogle':
           reader.selectEngine('google-legacy');
-          if (!reader.enabled) void reader.toggle();
+          if (!reader.enabled) await reader.toggle();
           return true;
         case 'articleSnapshot': return reader.article();
         case 'articleSelection':
@@ -450,6 +454,7 @@ function mount() {
           return canvas.toDataURL('image/png');
         }
         case 'popupCommand':
+          if (!readingReady) await initializeReading;
           if (message.command === 'readingState') return reader.enabled ? '双语' : '原文';
           if (message.command === 'readingDetails') {
             return { enabled: reader.enabled, engine: reader.engine, direction: reader.prefs.webDirection, localReady: reader.engine === 'local' && await localStatus(reader.prefs.webDirection).catch(() => 'unavailable') === 'available' };
@@ -466,7 +471,7 @@ function mount() {
             if (isEngine(message.engine) && message.engine !== reader.engine) throw new Error(t('pageProviderChanged'));
             await refresh();
             if (isEngine(message.engine) && message.engine !== reader.engine) throw new Error(t('pageProviderChanged'));
-            void reader.toggle(message.panelReady === true);
+            await reader.toggle(message.panelReady === true);
             return true;
           }
           if (message.command === 'hide') { await call({ action: 'hideSite' }); await refresh(); return true; }

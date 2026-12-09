@@ -92,6 +92,9 @@
   "cannotStartWebTranslation": {
     "message": "Could not start web translation."
   },
+  "siteTranslationCouldNotSave": {
+    "message": "Could not save this site's translation preference. $1"
+  },
   "capturedImageToSend": {
     "message": "Captured area to send"
   },
@@ -1080,7 +1083,7 @@
     "message": "Web translation direction"
   },
   "webTranslationProviderHint": {
-    "message": "Use the toolbar to switch providers for the current page. Custom text AI uses your configured model for page and selection translation."
+    "message": "Use the toolbar to switch providers for the current page. When you turn on page translation, ED Tools remembers the provider for this site and resumes translation on reload. Custom text AI for full pages starts manually."
   },
   "webTranslationScope": {
     "message": "Web translation scope"

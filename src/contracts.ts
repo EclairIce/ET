@@ -11,6 +11,7 @@ export const openEngines = ['google-legacy', 'microsoft-web', 'mymemory'] as con
 export type OpenEngine = typeof openEngines[number];
 export type CloudEngine = 'azure' | 'google' | 'youdao';
 export type Engine = 'local' | OpenEngine | CloudEngine | 'text';
+export type SiteTranslationEngine = Exclude<Engine, 'text'>;
 export type ProfileId = CloudEngine | 'text' | 'vision';
 export const engines: Record<Engine, string> = {
   local: t('chromeTranslation'),
@@ -32,6 +33,7 @@ export const publicEngineDetails: Record<OpenEngine, string> = {
 };
 export const isEngine = (id: unknown): id is Engine => typeof id === 'string' && Object.hasOwn(engines, id);
 export const isOpenEngine = (id: Engine): id is OpenEngine => openEngines.some(engine => engine === id);
+export const isSiteTranslationEngine = (id: unknown): id is SiteTranslationEngine => isEngine(id) && id !== 'text';
 export interface ReadingState { enabled: boolean; engine: Engine; localReady: boolean; direction: WebDirection; }
 export function engineMenu(select: HTMLSelectElement, current: Engine) {
   for (const { label, ids } of engineGroups) {

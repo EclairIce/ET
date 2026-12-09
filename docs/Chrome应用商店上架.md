@@ -23,7 +23,7 @@ ED Tools helps you read web pages in Chinese and English. Click the orange ET bu
 
 Web translation uses Google's legacy translation service by default. Switch to Chrome's on-device translation or choose another supported provider in Settings. To translate a screenshot, select an area or paste an image. Images are shown for review before sending by default, and you can enable immediate sending in Settings. QR codes are scanned and generated on your device.
 
-When you use an external service, ED Tools sends the text or image needed for the operation directly to your chosen provider. Your API key, if required, authenticates that request. The interface is available in English and Simplified Chinese, with English as the fallback.
+When you use an external service, ED Tools sends the text or image needed for the operation directly to your chosen provider. If you leave page translation on for a site, it can resume on your next visit and send the text to the provider you enabled for that site. Your API key, if required, authenticates that request. The interface is available in English and Simplified Chinese, with English as the fallback.
 
 ## 2. 开发者后台提交步骤
 
@@ -43,7 +43,7 @@ When you use an external service, ED Tools sends the text or image needed for th
 | `contextMenus` | 提供「识别图片中的二维码」和「翻译选中文字」入口。 |
 | `sidePanel` | 展示原文、截图、系统提示词和 AI 结果。 |
 | `activeTab`、`scripting` | 响应用户从当前标签页触发的工具，并在需要时注入扩展本地带的网页脚本。 |
-| `<all_urls>` 主机权限 | 支持普通网站上的常驻悬浮球、用户发起的网页翻译与可见区域截图，以及连接用户指定的翻译服务地址。 |
+| `<all_urls>` 主机权限 | 支持普通网站上的常驻悬浮球、网页翻译及其站点恢复、用户发起的可见区域截图，以及连接用户指定的翻译服务地址。 |
 
 业务脚本和二维码依赖已随 ZIP 打包。外部服务器用于返回翻译、模型列表和 AI 结果。
 
