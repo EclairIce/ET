@@ -1,0 +1,39 @@
+name: Package and publish Chrome extension
+
+on:
+  push:
+    tags:
+      - 'v*.*.*'
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@53b83947a5a98c8d113130e565377fae1a50d02f # v6.3.0
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - run: npm run check
+      - name: Build and verify the version
+        run: |
+          version="$(node -p 'require("./static/manifest.json").version')"
+          [[ "$GITHUB_REF_NAME" == "v$version" ]]
+          npm run package:chrome
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          artifact="artifacts/Eclair-Tools-$version.zip"
+          gh release create "$GITHUB_REF_NAME" "$artifact" "$artifact.sha256" \
+            --repo "$GITHUB_REPOSITORY" --verify-tag --notes-from-tag \
+            --title "Eclair Tools $version"

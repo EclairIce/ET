@@ -1,0 +1,26 @@
+:root{font:14px/1.55 system-ui,sans-serif;color:#35291f;background:#fbf7f0;color-scheme:light}
+*{box-sizing:border-box}
+body{margin:0;min-width:295px}
+body[data-view="popup"]{width:333px}
+main{max-width:860px;margin:auto;padding:22px}
+header{display:flex;align-items:center;gap:11px;padding-bottom:15px;border-bottom:1px solid #e7d8c5}
+header img{width:37px;height:37px}header strong{font-size:19px;letter-spacing:-.02em}
+header button{margin-left:auto}h1{font-size:24px;line-height:1.25;margin:18px 0 10px}h2{font-size:16px;margin:16px 0 6px}
+p{margin:8px 0;overflow-wrap:anywhere}button,input,select,textarea{font:inherit;color:inherit}
+button,.download{border:1px solid #cb9f77;border-radius:9px;padding:7px 10px;background:#fff1df;cursor:pointer;text-decoration:none;color:#573219}
+button:hover,.download:hover{background:#ffe1be}button:focus-visible,a:focus-visible{outline:2px solid #9d5022;outline-offset:2px}
+button:disabled,.download[aria-disabled=true]{opacity:.46;cursor:default}
+input,select,textarea{background:#fffdf8;border:1px solid #ccb9a1;border-radius:8px;padding:8px;max-width:100%}
+textarea{width:100%;resize:vertical;min-height:98px}label{display:grid;gap:5px;margin:9px 0}
+label.inline{display:flex;align-items:center;gap:8px}fieldset{margin:15px 0;padding:13px 15px;border:1px solid #dfcdb9;border-radius:11px}legend{font-weight:650}
+.row{display:flex;align-items:center;gap:7px;flex-wrap:wrap;margin:10px 0}
+.card{margin:12px 0;padding:10px 12px;background:#fffaf3;border:1px solid #e6d6c4;border-radius:10px}
+.result{white-space:pre-wrap;overflow-wrap:anywhere}.muted{color:#705f50;font-size:13px}
+.preview{display:block;max-width:100%;max-height:220px;object-fit:contain;background:#fff}
+.status{min-height:1.5em;color:#754220}.source{font-size:13px;display:block;margin:6px 0;overflow-wrap:anywhere}
+.section{margin-top:20px}.primary{background:#ffd6a6;border-color:#b97445}
+
+body[data-view="panel"] .ai-review-text { min-height: 0; margin: 0; }
+body[data-view="panel"] .ai-review-text[readonly] { background: #fffaf4; }
+body[data-view="panel"] .ai-crop-preview.expanded { max-height: none; }
+body[data-view="panel"] .status { overflow-wrap: anywhere; }

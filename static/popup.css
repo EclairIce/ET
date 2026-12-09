@@ -1,0 +1,163 @@
+:root {
+  color-scheme: dark;
+  background: #21151e;
+  color: #f5e7df;
+  font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
+}
+
+body[data-view="popup"] {
+  width: 333px;
+  color: #f5e7df;
+  background: #21151e;
+}
+
+body[data-view="popup"] #app {
+  padding: 10px;
+  border: 1px solid #754f57;
+  border-radius: 10px;
+  background: #251820;
+}
+
+body[data-view="popup"] header {
+  min-height: 30px;
+  padding: 0 3px;
+  border: 0;
+  gap: 8px;
+}
+body[data-view="popup"] header > img { width: 25px; height: 25px; }
+body[data-view="popup"] header strong { font-size: 15px; font-weight: 680; }
+
+body[data-view="popup"] button,
+body[data-view="popup"] .download {
+  color: #f2e2da;
+  background: #382630;
+  border: 1px solid #5c3d47;
+  border-radius: 7px;
+}
+body[data-view="popup"] button:hover:not(:disabled),
+body[data-view="popup"] .download:hover { background: #4c343e; border-color: #a26d68; }
+body[data-view="popup"] :where(button, a, textarea):focus-visible {
+  outline: 2px solid #ffc08e;
+  outline-offset: 2px;
+}
+.popup-icon {
+  width: 18px;
+  height: 18px;
+  flex: none;
+  filter: invert(90%) sepia(12%) saturate(285%) hue-rotate(327deg) brightness(98%) contrast(98%);
+}
+body[data-view="popup"] header button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 6px;
+  border-color: transparent;
+  background: transparent;
+  color: #e9d5cb;
+  font-size: 12px;
+}
+body[data-view="popup"] header button .popup-icon { width: 16px; height: 16px; }
+body[data-view="popup"] .section { margin-top: 3px; }
+
+.popup-tabs {
+  display: flex;
+  align-items: stretch;
+  gap: 10px;
+  margin-bottom: 11px;
+  border-bottom: 1px solid #63424b;
+}
+body[data-view="popup"] .popup-tabs button {
+  position: relative;
+  min-width: 63px;
+  padding: 5px 8px 7px;
+  border: 0;
+  border-radius: 5px 5px 0 0;
+  background: transparent;
+  color: #c9aaaf;
+  font-weight: 610;
+}
+body[data-view="popup"] .popup-tabs button[aria-selected="true"] { color: #fff0e4; }
+.popup-tabs button[aria-selected="true"]::after {
+  content: "";
+  position: absolute;
+  right: 0;
+  bottom: -1px;
+  left: 0;
+  height: 2px;
+  border-radius: 10px;
+  background: #ffa877;
+}
+.popup-actions { display: grid; gap: 6px; }
+body[data-view="popup"] .popup-action {
+  display: flex;
+  min-height: 37px;
+  align-items: center;
+  gap: 12px;
+  padding: 6px 15px;
+  color: #f1ded3;
+  text-align: left;
+  font-weight: 590;
+  font-size: 14px;
+}
+body[data-view="popup"] .popup-action.popup-primary {
+  color: #ffc29a;
+  background: #563139;
+  border-color: #78454a;
+}
+body[data-view="popup"] .popup-action.popup-primary:hover { background: #6b3e44; }
+.popup-primary .popup-icon { filter: invert(84%) sepia(22%) saturate(863%) hue-rotate(321deg) brightness(105%); }
+.popup-state, .popup-actions kbd {
+  margin-left: auto;
+  padding: 1px 7px;
+  border-radius: 6px;
+  background: #2b1b26;
+  color: #e8c6be;
+  font-size: 11px;
+}
+.popup-actions kbd { font-family: ui-monospace, monospace; }
+.popup-footer {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 12px;
+  padding-top: 5px;
+  border-top: 1px solid #63424b;
+}
+body[data-view="popup"] .popup-footer button,
+body[data-view="popup"] .popup-back {
+  padding: 5px 8px;
+  border: 0;
+  background: transparent;
+  color: #c9aaaf;
+  font-size: 12px;
+}
+body[data-view="popup"] .popup-footer button + button { border-left: 1px solid #5c3d47; border-radius: 0; }
+body[data-view="popup"] .status { color: #ffc29a; font-size: 12px; min-height: 0; }
+body[data-view="popup"] .status:empty { margin: 0; }
+body[data-view="popup"] h1 { color: #f6ded5; font-size: 19px; margin: 6px 0; }
+body[data-view="popup"] textarea,
+body[data-view="popup"] .card { color: #f2e2da; background: #34242d; border-color: #66454e; }
+body[data-view="popup"] .preview { margin: 10px 0 0; width: fit-content; }
+
+.popup-engine {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 9px;
+  margin: 0 0 3px;
+  color: #c9aaaf;
+  font-size: 11px;
+}
+body[data-view="popup"] .popup-engine select {
+  width: 100%;
+  min-height: 30px;
+  padding: 4px 7px;
+  color: #f2e2da;
+  background: #30212b;
+  border-color: #654551;
+  font-size: 12px;
+}
+body[data-view="popup"] .popup-engine select:focus-visible {
+  outline: 2px solid #ffc08e;
+  outline-offset: 2px;
+}

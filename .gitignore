@@ -1,0 +1,12 @@
+node_modules/
+dist/
+artifacts/
+*.crx
+*.pem
+*.key
+*.p12
+*.pfx
+.env
+.env.*
+.DS_Store
+/design-qa.md
