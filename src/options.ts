@@ -1,3 +1,4 @@
+import { t } from './i18n';
 import { button, element, engines, engineLabel, errorText, defaults, engineMenu, isEngine, openEngines, publicEngineDetails, directionLabels, isWebDirection, type Engine, type Prefs, type OpenEngine, type Profile, type ProfileId, type Task } from './contracts';
 import { loadModelCatalog, type CatalogModel } from './model-catalog';
 import { aiPresets } from './ai-presets';
@@ -7,6 +8,9 @@ import { prefs, profile, profileIds, profileState, restrictStorage, savePrefs, s
 import { saveTheme, themes, watchTheme, type Theme } from './theme';
 import { publicTranslate } from './public-translation';
 
+document.documentElement.lang = t('uiLanguage');
+document.title = t('optionsTitle');
+
 const root = document.querySelector<HTMLElement>('#app')!;
 const frame = element('div');
 frame.className = 'settings-frame';
@@ -14,12 +18,12 @@ const heading = element('header');
 const icon = element('img');
 icon.src = 'et.png';
 icon.alt = '';
-heading.append(icon, element('strong', 'Eclair Tools'), element('span', '设置'));
+heading.append(icon, element('strong', 'ED Tools'), element('span', t('settings')));
 const layout = element('div');
 layout.className = 'settings-layout';
 const navigation = element('nav');
 navigation.className = 'settings-nav';
-navigation.setAttribute('aria-label', '设置分类');
+navigation.setAttribute('aria-label', t('settingsCategories'));
 const workspace = element('div');
 workspace.className = 'settings-workspace';
 layout.append(navigation, workspace);
@@ -27,10 +31,10 @@ frame.append(heading, layout);
 root.append(frame);
 
 const groups = [
-  { label: '阅读', items: [['reading', '阅读设置']] },
-  { label: '服务与模型', items: [['providers', '翻译服务'], ['models', 'AI 模型']] },
-  { label: '站点', items: [['sites', '网站管理']] },
-  { label: '偏好', items: [['appearance', '外观']] }
+  { label: t('reading'), items: [['reading', t('readingSettings')]] },
+  { label: t('providersAndModels'), items: [['providers', t('translationProviders')], ['models', t('aiModels')]] },
+  { label: t('sites'), items: [['sites', t('manageSites')]] },
+  { label: t('preferences'), items: [['appearance', t('appearance')]] }
 ] as const;
 const sections = new Map<string, HTMLElement>();
 const links = new Map<string, HTMLAnchorElement>();
@@ -79,11 +83,11 @@ workspace.prepend(globalStatus);
 
 function renderAppearance() {
   const page = sections.get('appearance')!;
-  const description = element('p', '设置页、工具栏弹窗和结果侧栏会一起切换。');
+  const description = element('p', t('themeScope'));
   description.className = 'muted appearance-description';
   const choices = element('fieldset');
   choices.className = 'theme-list';
-  const legend = element('legend', '界面主题');
+  const legend = element('legend', t('interfaceTheme'));
   legend.className = 'sr-only';
   choices.append(legend);
   const selected = new Map<Theme, HTMLInputElement>();
@@ -110,9 +114,9 @@ function renderAppearance() {
     preview.setAttribute('aria-hidden', 'true');
     const sample = element('div');
     sample.className = 'theme-preview-panel';
-    const wordmark = element('strong', 'Eclair Tools');
-    const navigation = element('span', '阅读');
-    const action = element('span', '切换双语');
+    const wordmark = element('strong', 'ED Tools');
+    const navigation = element('span', t('reading'));
+    const action = element('span', t('toggleBilingual'));
     action.className = 'theme-preview-action';
     sample.append(wordmark, navigation, action);
     preview.append(sample);
@@ -129,7 +133,7 @@ function renderAppearance() {
       feedback.textContent = '';
       try {
         await saveTheme(theme.id);
-        feedback.textContent = '已应用 ' + theme.label + '。';
+        feedback.textContent = t('themeApplied', theme.label);
       } catch (error) {
         selected.get(active)!.checked = true;
         feedback.textContent = errorText(error);
@@ -185,14 +189,14 @@ function displayDefault(engine: Engine) {
 
 function defaultAction(engine: Engine, status: HTMLElement, configured = true) {
   let available = configured;
-  const badge = element('span', '网页默认');
+  const badge = element('span', t('webDefault'));
   badge.className = 'engine-default-badge';
-  const select = button('设为网页默认', () => void (async () => {
+  const select = button(t('setWebDefault'), () => void (async () => {
     select.disabled = true;
     try {
       await savePrefs({ engine });
       displayDefault(engine);
-      status.textContent = '已将「' + engines[engine] + '」设为网页默认。';
+      status.textContent = t('webDefaultSet', engines[engine]);
     } catch (error) { status.textContent = errorText(error); }
     finally { update(defaultEngine); }
   })());
@@ -216,10 +220,10 @@ function defaultAction(engine: Engine, status: HTMLElement, configured = true) {
 function addDefaultOverview(preferences: Prefs) {
   const surface = element('section');
   surface.className = 'settings-card engine-overview';
-  const heading = element('h2', '网页默认翻译服务');
+  const heading = element('h2', t('defaultTranslationProvider'));
   const value = element('strong');
   value.setAttribute('role', 'status');
-  const notes = element('p', '新打开或刷新页面后，点击页内 ET 会使用此服务。工具栏可以临时切换本页服务。');
+  const notes = element('p', t('defaultProviderDetails'));
   notes.className = 'muted';
   surface.append(heading, value, notes);
   sections.get('providers')!.append(surface);
@@ -232,9 +236,9 @@ function addDefaultOverview(preferences: Prefs) {
     const entry = element('section');
     entry.className = 'settings-card public-engine';
     const name = element('h2', engines[id]);
-    const info = element('p', id === 'local' ? '语言包可在「阅读设置」中启用。' : '使用「AI 模型」里保存的文本模型。');
+    const info = element('p', id === 'local' ? t('languagePacksInSettings') : t('savedTextModel'));
     info.className = 'muted';
-    const link = element('a', id === 'local' ? '阅读设置' : 'AI 模型');
+    const link = element('a', id === 'local' ? t('readingSettings') : t('aiModels'));
     link.href = id === 'local' ? '#reading' : '#models';
     const result = element('p');
     result.className = 'status';
@@ -263,25 +267,25 @@ async function render() {
   });
   const engine = engineMenu(element('select'), preferences.engine);
   defaultViews.add(current => { engine.value = current; });
-  const area = select([['article','正文'],['all','整页']],preferences.area);
+  const area = select([['article',t('articleContent')],['all',t('entirePage')]],preferences.area);
   const direction = select(Object.entries(directionLabels), preferences.webDirection);
   const readingStatus = element('span');
   readingStatus.className = 'status';
   readingStatus.setAttribute('role', 'status');
-  const save = button('保存阅读设置', () => run(
+  const save = button(t('saveReadingSettings'), () => run(
     savePrefs({ engine: engine.value as Engine, area: area.value as 'article' | 'all',
       webDirection: isWebDirection(direction.value) ? direction.value : preferences.webDirection })
-      .then(() => { readingStatus.textContent = '已保存阅读设置。'; }), readingStatus
+      .then(() => { readingStatus.textContent = t('readingSettingsSaved'); }), readingStatus
   ));
-  const shortcut = button('修改划词快捷键', () => run(chrome.tabs.create({ url:'chrome://extensions/shortcuts' })));
+  const shortcut = button(t('editSelectionShortcut'), () => run(chrome.tabs.create({ url:'chrome://extensions/shortcuts' })));
   const reading = sections.get('reading')!;
   const preferencesCard = element('section');
   preferencesCard.className = 'settings-card';
-  preferencesCard.append(element('h2', '网页翻译'));
+  preferencesCard.append(element('h2', t('webTranslation')));
   const fields = element('div');
   fields.className = 'setting-fields';
-  fields.append(field('默认翻译引擎', engine), field('网页翻译方向', direction), field('网页翻译范围', area));
-  const engineHint = element('p', '工具栏的「本页翻译服务」可临时切换。选自定义文本 AI 时，网页和划词使用已配置的文本模型。');
+  fields.append(field(t('defaultTranslationEngine'), engine), field(t('webTranslationDirection'), direction), field(t('webTranslationScope'), area));
+  const engineHint = element('p', t('webTranslationProviderHint'));
   engineHint.className = 'muted';
   preferencesCard.append(engineHint);
   save.classList.add('primary');
@@ -291,7 +295,7 @@ async function render() {
   const shortcutCard = element('section');
   shortcutCard.className = 'settings-card setting-line';
   const shortcutInfo = element('div');
-  const shortcutTitle = element('h2', '划词快捷键');
+  const shortcutTitle = element('h2', t('selectionShortcut'));
   const shortcutValue = element('kbd');
   const shortcutMessage = element('p');
   shortcutMessage.className = 'muted';
@@ -306,12 +310,12 @@ async function render() {
       shortcutValue.textContent = value;
       shortcutValue.hidden = !value;
       shortcutMessage.hidden = !!value;
-      shortcutMessage.textContent = value ? '' : '未绑定，可在 Chrome 中设置。';
+      shortcutMessage.textContent = value ? '' : t('shortcutUnassigned');
     } catch {
       if (request !== latestShortcutRead) return;
       shortcutValue.hidden = true;
       shortcutMessage.hidden = false;
-      shortcutMessage.textContent = '无法读取 Chrome 快捷键。';
+      shortcutMessage.textContent = t('shortcutReadFailed');
     }
   }
   window.addEventListener('focus', () => void refreshShortcut());
@@ -330,7 +334,7 @@ async function render() {
   const local = element('section');
   local.className = 'settings-card setting-line local-card';
   const localInfo = element('div');
-  localInfo.append(element('h2', 'Chrome 本地翻译'));
+  localInfo.append(element('h2', t('chromeTranslation')));
   const overall = element('p'); overall.className = 'muted';
   let statusVersion = 0;
   async function refreshLanguagePack() {
@@ -340,28 +344,28 @@ async function render() {
       const state = await localStatus(selectedDirection);
       if (statusVersion !== version) return;
       const name = directionLabels[selectedDirection];
-      overall.textContent = state === 'available' ? name + '语言包已就绪。' : state === 'unavailable' ? '当前 Chrome 或语言对不可用。' : name + '语言包可以下载。';
-    } catch { if (statusVersion === version) overall.textContent = '无法检查本地语言包。'; }
+      overall.textContent = state === 'available' ? t('pairLanguagePackReady', name) : state === 'unavailable' ? t('localLanguageUnavailable') : t('pairLanguagePackDownloadable', name);
+    } catch { if (statusVersion === version) overall.textContent = t('languagePackCheckFailed'); }
   }
   direction.addEventListener('change', () => void refreshLanguagePack());
   void refreshLanguagePack();
   localInfo.append(overall);
-  local.append(localInfo, button('启用或下载当前方向的语言包', () => {
-    overall.textContent = '正在准备语言包…';
-    run(enableLocal(value => { overall.textContent = '进度 ' + value + '%'; }, isWebDirection(direction.value) ? direction.value : preferences.webDirection)
-      .then(() => { overall.textContent = '语言包已就绪。'; }), overall);
+  local.append(localInfo, button(t('enableLanguagePackForDirection'), () => {
+    overall.textContent = t('preparingLanguagePack');
+    run(enableLocal(value => { overall.textContent = t('downloadProgress', value); }, isWebDirection(direction.value) ? direction.value : preferences.webDirection)
+      .then(() => { overall.textContent = t('languagePackReady'); }), overall);
   }));
   reading.append(local);
 
   const delivery = element('section');
   delivery.className = 'settings-card';
-  delivery.append(element('h2', '发送前确认'));
+  delivery.append(element('h2', t('confirmBeforeSending')));
   const autoScreenshot = input('', '', 'checkbox');
   autoScreenshot.checked = preferences.screenshotAuto;
-  const autoLabel = element('label', '取得图片后立即发送给视觉 AI');
+  const autoLabel = element('label', t('sendImageImmediately'));
   autoLabel.className = 'inline';
   autoLabel.prepend(autoScreenshot);
-  const note = element('p', '适用于手动框选和粘贴图片。关闭时，两种图片都先预览再发送。总结全文和选中文字始终需要确认。');
+  const note = element('p', t('immediateSendDetails'));
   note.className = 'muted';
   const screenshotStatus = element('p');
   screenshotStatus.className = 'status';
@@ -371,7 +375,7 @@ async function render() {
     autoScreenshot.disabled = true;
     try {
       await savePrefs({ screenshotAuto: choice });
-      screenshotStatus.textContent = choice ? '已开启截图即时翻译。' : '截图翻译会先显示发送预览。';
+      screenshotStatus.textContent = choice ? t('immediateSendEnabled') : t('immediateSendDisabled');
     } catch (error) {
       autoScreenshot.checked = !choice;
       screenshotStatus.textContent = errorText(error);
@@ -384,12 +388,12 @@ async function render() {
   for (const id of profileIds) await addProfile(id);
   const hidden = element('section');
   hidden.className = 'settings-card';
-  hidden.append(element('h2', '已隐藏 ET 的网站'));
+  hidden.append(element('h2', t('hiddenSites')));
   const sites = element('div'); hidden.append(sites);
   function draw(list: string[]) {
-    sites.replaceChildren(...(list.length ? list.map(host => row(element('span',host),button('恢复',() => run((async () => {
+    sites.replaceChildren(...(list.length ? list.map(host => row(element('span',host),button(t('restore'),() => run((async () => {
       const next=(await prefs()).hidden.filter(x=>x!==host); await savePrefs({hidden:next}); draw(next);
-    })())))) : [element('p','目前在所有允许访问的普通网站显示 ET。')]));
+    })())))) : [element('p',t('noHiddenSites'))]));
   }
   draw(preferences.hidden);
   sections.get('sites')!.append(hidden);
@@ -404,15 +408,15 @@ function addPublicEngine(engine: OpenEngine) {
   const result = element('p');
   result.className = 'status';
   result.setAttribute('role', 'status');
-  const test = button('测试连接', () => void (async () => {
+  const test = button(t('testConnection'), () => void (async () => {
     test.disabled = true;
-    result.textContent = '正在翻译内置测试句…';
+    result.textContent = t('translatingTestSentence');
     try {
       const task: Task = { requestId: crypto.randomUUID(), articleId: 'test', generation: 0, engine,
         segments: [{ blockId: 'test', sourceRevision: 'demo', text: 'The library opens at nine.' }] };
       const translated = (await publicTranslate(engine, task, new AbortController().signal)).items[0]?.translatedText;
-      if (!translated) throw new Error('服务没有返回测试译文。');
-      result.textContent = '测试成功。' + translated;
+      if (!translated) throw new Error(t('missingTestTranslation'));
+      result.textContent = t('testSucceeded') + ' ' + translated;
     } catch (error) { result.textContent = errorText(error); }
     finally { test.disabled = false; }
   })());
@@ -422,11 +426,11 @@ function addPublicEngine(engine: OpenEngine) {
 }
 
 const descriptions: Record<ProfileId,string> = {
-  azure:'Azure Translator v3。F0 额度由微软按账号计算。',
-  google:'Google Cloud Translation Basic v2。超出免费抵扣可能计费。',
-  youdao:'有道智云文本翻译。按服务商余额、体验金和规则计费。',
-  text:'OpenAI Chat Completions 兼容协议，用于文章总结、AI 重译和 AI 网页翻译。',
-  vision:'OpenAI Chat Completions 兼容协议。请选择能提交 PNG 图片的模型。'
+  azure:t('azureDetails'),
+  google:t('googleCloudDetails'),
+  youdao:t('youdaoDetails'),
+  text:t('textAiDetails'),
+  vision:t('visionAiDetails')
 };
 function normalizedEndpoint(address: string | undefined) {
   if (!address) return undefined;
@@ -445,24 +449,24 @@ function endpointMatch(address: string) {
 function aiFields(kind: 'text' | 'vision', saved: { endpoint?: string; model?: string } | undefined, key: HTMLInputElement, reuse: HTMLInputElement) {
   const prior = saved?.endpoint;
   const presetField = select([
-    ['', '请选择服务商'],
+    ['', t('chooseProvider')],
     ...aiPresets.map(({ id, name }): [string, string] => [id, name]),
-    ['custom', '自定义兼容服务']
+    ['custom', t('customProvider')]
   ], prior ? endpointMatch(prior)?.id ?? 'custom' : '');
-  const endpoint = input('https://服务地址/v1', prior && endpointMatch(prior) ? normalizedEndpoint(prior) : prior, 'url');
+  const endpoint = input(t('endpointPlaceholder'), prior && endpointMatch(prior) ? normalizedEndpoint(prior) : prior, 'url');
   const modelChoice = select([], '');
-  const modelSearch = input('搜索模型 ID', '', 'search');
-  const customModel = input('输入模型 ID', saved?.model);
-  const endpointRow = field('服务地址', endpoint);
-  const modelRow = field('模型', modelChoice);
-  const searchRow = field('筛选模型', modelSearch);
-  const customRow = field('模型 ID', customModel);
+  const modelSearch = input(t('searchModelId'), '', 'search');
+  const customModel = input(t('enterModelId'), saved?.model);
+  const endpointRow = field(t('serviceEndpoint'), endpoint);
+  const modelRow = field(t('model'), modelChoice);
+  const searchRow = field(t('filterModels'), modelSearch);
+  const customRow = field(t('modelId'), customModel);
   const catalogStatus = element('p');
   catalogStatus.className = 'status model-catalog-status';
   catalogStatus.setAttribute('role', 'status');
   const grid = element('div');
   grid.className = 'setting-fields ai-fields';
-  grid.append(field('服务商', presetField), endpointRow);
+  grid.append(field(t('provider'), presetField), endpointRow);
 
   const models = element('div');
   models.className = 'setting-fields ai-fields';
@@ -487,9 +491,9 @@ function aiFields(kind: 'text' | 'vision', saved: { endpoint?: string; model?: s
   function drawCatalog(preferred = modelValue()) {
     const query = modelSearch.value.trim().toLowerCase();
     const visible = catalog.filter(item => item.id.toLowerCase().includes(query) || item.id === preferred);
-    const blank = element('option', '请选择模型');
+    const blank = element('option', t('chooseModel'));
     blank.value = '';
-    const manualOption = element('option', '手动填写模型 ID');
+    const manualOption = element('option', t('enterModelManually'));
     manualOption.value = manual;
     const optionFor = (item: CatalogModel) => {
       const option = element('option', item.id);
@@ -502,7 +506,7 @@ function aiFields(kind: 'text' | 'vision', saved: { endpoint?: string; model?: s
         const entries = visible.filter(item => item.vision === imageSupport);
         if (!entries.length) continue;
         const group = element('optgroup');
-        group.label = imageSupport ? '支持图片输入' : '图片能力需测试';
+        group.label = imageSupport ? t('supportsImages') : t('imageCapabilitiesUnverified');
         group.append(...entries.map(optionFor));
         modelChoice.append(group);
       }
@@ -568,9 +572,9 @@ function aiFields(kind: 'text' | 'vision', saved: { endpoint?: string; model?: s
   reuse.addEventListener('change', clearCatalog);
 
   function getEndpoint() {
-    if (!presetField.value) throw new Error('请先选择 AI 服务商。');
+    if (!presetField.value) throw new Error(t('providerRequired'));
     const address = normalizedEndpoint(endpoint.value.trim());
-    if (!address) throw new Error('请填写有效的 HTTPS 服务地址。');
+    if (!address) throw new Error(t('validHttpsRequired'));
     return address;
   }
 
@@ -586,7 +590,7 @@ function aiFields(kind: 'text' | 'vision', saved: { endpoint?: string; model?: s
       pending?.abort();
       const controller = new AbortController();
       pending = controller;
-      catalogStatus.textContent = '正在获取模型…';
+      catalogStatus.textContent = t('loadingModels');
       try {
         const address = getEndpoint();
         const provider = activePreset()?.id ?? endpointMatch(address)?.id;
@@ -601,11 +605,11 @@ function aiFields(kind: 'text' | 'vision', saved: { endpoint?: string; model?: s
           mode = 'manual';
           customModel.value = selected;
           updateVisibility();
-          catalogStatus.textContent = '没有返回可选模型，可以手动填写模型 ID。';
+          catalogStatus.textContent = t('noSelectableModels');
           return;
         }
         drawCatalog(selected);
-        catalogStatus.textContent = '获取到 ' + catalog.length + ' 个模型。';
+        catalogStatus.textContent = t('modelsFound', catalog.length);
       } catch (error) {
         if (!controller.signal.aborted) catalogStatus.textContent = errorText(error);
       } finally {
@@ -615,9 +619,9 @@ function aiFields(kind: 'text' | 'vision', saved: { endpoint?: string; model?: s
     values() {
       const address = getEndpoint();
       const model = modelValue();
-      if (!model) throw new Error('请选择一个模型，或填写模型 ID。');
+      if (!model) throw new Error(t('modelRequired'));
       if (kind === 'vision' && knownTextOnly.has(model)) {
-        throw new Error('此模型只处理文本，请选择支持图片输入的模型。');
+        throw new Error(t('textOnlyModel'));
       }
       return { address, model };
     }
@@ -628,7 +632,7 @@ async function addProfile(id: ProfileId) {
   const card = element('details');
   card.className = 'settings-card service-card';
   const section = element('fieldset');
-  const title = id === 'vision' ? '自定义视觉 AI' : id === 'text' ? '自定义文本 AI' : engines[id];
+  const title = id === 'vision' ? t('customVisionAi') : id === 'text' ? t('customTextAi') : engines[id];
   const state = element('p'); state.className = 'status'; state.setAttribute('role','status');
   const saved = await profileState(id);
   const action = id === 'vision' ? undefined : defaultAction(id, state, saved.hasKey);
@@ -644,14 +648,14 @@ async function addProfile(id: ProfileId) {
       if (item !== card) (item as HTMLDetailsElement).open = false;
     }
   });
-  const key = input(id === 'youdao' ? '应用密钥' : 'API 密钥', '', 'password');
-  const region = input('区域，例如 eastasia',saved.config?.region);
-  const appId = input('有道应用 ID',saved.config?.appId);
+  const key = input(id === 'youdao' ? t('applicationKey') : t('apiKey'), '', 'password');
+  const region = input(t('regionPlaceholder'),saved.config?.region);
+  const appId = input(t('youdaoAppId'),saved.config?.appId);
   const remember = input('', '', 'checkbox'); remember.checked = saved.remembered;
-  const rememberField = element('label','在此设备记住密钥'); rememberField.className = 'inline'; rememberField.prepend(remember);
+  const rememberField = element('label',t('rememberKey')); rememberField.className = 'inline'; rememberField.prepend(remember);
   const isAI = id === 'text' || id === 'vision';
   const shared = element('input'); shared.type = 'checkbox';
-  const reuseLabel = element('label', '沿用文本 AI 的密钥（仅同一服务源）');
+  const reuseLabel = element('label', t('reuseTextKey'));
   reuseLabel.className = 'inline';
   reuseLabel.prepend(shared);
   const ai = isAI ? aiFields(id, saved.config, key, shared) : undefined;
@@ -660,7 +664,7 @@ async function addProfile(id: ProfileId) {
   function updateKeyMarker() {
     const destination = ai?.endpoint();
     const knownDestination = !ai || Boolean(destination && destination === normalizedEndpoint(stored.config?.endpoint));
-    key.placeholder = stored.hasKey && knownDestination ? '已保存密钥，留空保留' : id === 'youdao' ? '应用密钥' : 'API 密钥';
+    key.placeholder = stored.hasKey && knownDestination ? t('keepSavedKey') : id === 'youdao' ? t('applicationKey') : t('apiKey');
   }
   const resetFeedback = () => { revision++; state.textContent = ''; updateKeyMarker(); };
   section.addEventListener('input', resetFeedback);
@@ -669,11 +673,11 @@ async function addProfile(id: ProfileId) {
     const current = await profileState(id);
     stored = current;
     updateKeyMarker();
-    stateBadge.textContent = current.hasKey ? '已配置' : '未配置';
+    stateBadge.textContent = current.hasKey ? t('configured') : t('notConfigured');
     stateBadge.dataset.ready = String(current.hasKey);
     action?.setConfigured(current.hasKey);
     if (id === 'text') updateTextOverview?.(current.hasKey, current.config?.model);
-    state.textContent = feedback ?? (current.hasKey ? (current.remembered ? '已保存在此设备。' : '已保存在本次浏览器会话。') : '');
+    state.textContent = feedback ?? (current.hasKey ? (current.remembered ? t('savedOnDevice') : t('savedForSession')) : '');
   };
   async function aiKey(address: string) {
     const typed = key.value.trim();
@@ -682,11 +686,11 @@ async function addProfile(id: ProfileId) {
       const sharedProfile = await profile('text');
       const sharedEndpoint = normalizedEndpoint(sharedProfile?.endpoint);
       if (sharedProfile && sharedEndpoint && new URL(sharedEndpoint).origin === new URL(address).origin) return sharedProfile.key;
-      throw new Error('只有同一服务源可以复用文本密钥。');
+      throw new Error(t('sameOriginKeyRequired'));
     }
     const old = await profile(id);
     if (old?.key && normalizedEndpoint(old.endpoint) === address) return old.key;
-    throw new Error('请填写所选服务的 API 密钥。');
+    throw new Error(t('apiKeyRequired'));
   }
 
   async function proposed(): Promise<Profile> {
@@ -699,22 +703,22 @@ async function addProfile(id: ProfileId) {
     if (id === 'azure') config.region = region.value.trim();
     if (id === 'youdao') {
       config.appId = appId.value.trim();
-      if (!config.appId) throw new Error('请填写有道应用 ID。');
-      if (old?.appId !== config.appId && !key.value.trim()) throw new Error('更换有道应用后请重新填写应用密钥。');
+      if (!config.appId) throw new Error(t('youdaoAppIdRequired'));
+      if (old?.appId !== config.appId && !key.value.trim()) throw new Error(t('youdaoAppKeyChanged'));
     }
-    if (!config.key) throw new Error('请填写服务密钥。');
+    if (!config.key) throw new Error(t('serviceKeyRequired'));
     return config;
   }
-  const save = button('保存', () => run((async () => {
+  const save = button(t('save'), () => run((async () => {
     await saveProfile(id,await proposed(),remember.checked); key.value = ''; await statusSaved();
   })(),state));
-  const test = button('测试连接', () => void (async () => {
+  const test = button(t('testConnection'), () => void (async () => {
     const version = revision;
     test.disabled = true;
     try {
       const config = await proposed();
       if (version !== revision) return;
-      state.textContent = '正在发送内置测试内容…';
+      state.textContent = t('sendingSample');
       if (id === 'text') await testText(config);
       else if (id === 'vision') {
         const blob = await (await fetch('vision-test.png')).blob();
@@ -722,19 +726,19 @@ async function addProfile(id: ProfileId) {
           const reader = new FileReader(); reader.onload = () => resolve(String(reader.result)); reader.onerror = reject; reader.readAsDataURL(blob);
         });
         const result = await visionTranslate(data,'en-zh',config,new AbortController().signal);
-        if (!result.blocks.some(block => /eclair/i.test(block.source))) throw new Error('模型未正确读取测试图片，请检查视觉能力。');
+        if (!result.blocks.some(block => /eclair/i.test(block.source))) throw new Error(t('visionTestFailed'));
       } else {
         const task: Task = { requestId: crypto.randomUUID(), articleId:'test', generation:0, engine:id,
           segments:[{blockId:'test',sourceRevision:'demo',text:'Read the next paragraph.'}] };
         const result = await machineTranslate(task,config,new AbortController().signal);
-        if (!result.items[0].translatedText) throw new Error('服务未返回测试译文。');
+        if (!result.items[0].translatedText) throw new Error(t('providerMissingTestTranslation'));
       }
-      if (version === revision) state.textContent = '测试成功。';
+      if (version === revision) state.textContent = t('testSucceeded');
     } catch (error) {
       if (version === revision) state.textContent = errorText(error);
     } finally { test.disabled = false; }
   })());
-  const remove = button('删除凭据', () => run(saveProfile(id,undefined).then(() => { key.value = ''; ai?.clearCatalog(); return statusSaved('已删除凭据。'); }),state));
+  const remove = button(t('removeCredentials'), () => run(saveProfile(id,undefined).then(() => { key.value = ''; ai?.clearCatalog(); return statusSaved(t('credentialsRemoved')); }),state));
   const legend = element('legend', title);
   legend.className = 'sr-only';
   const description = element('p', descriptions[id]);
@@ -744,13 +748,13 @@ async function addProfile(id: ProfileId) {
     section.append(ai.grid);
     if (id === 'vision') section.append(reuseLabel);
   }
-  if (id === 'azure') section.append(field('区域（区域资源需填）',region));
-  if (id === 'youdao') section.append(field('应用 ID',appId));
+  if (id === 'azure') section.append(field(t('azureRegion'),region));
+  if (id === 'youdao') section.append(field(t('applicationId'),appId));
   save.classList.add('primary');
   remove.classList.add('quiet');
-  section.append(field('密钥',key));
+  section.append(field(t('key'),key));
   if (ai) {
-    const list = button('获取模型', () => void ai.list(aiKey));
+    const list = button(t('getModels'), () => void ai.list(aiKey));
     section.append(row(list, ai.catalogStatus), ai.models);
   }
   section.append(rememberField, row(save, test, ...(action ? [action.controls] : []), remove), state);

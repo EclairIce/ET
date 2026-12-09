@@ -1,3 +1,4 @@
+import { t } from './i18n';
 import { call, type Article, type Batch, type Prefs, type Engine, type Segment, type Task, type Translation, type Usage, errorText, engines, isOpenEngine, languagePair, directionLabels } from './contracts';
 import { batchLimits } from './providers';
 import { localStatus, localTranslate } from './local';
@@ -33,7 +34,7 @@ interface Block {
   state: 'ready' | 'pending' | 'done' | 'failed' | 'skipped';
   attachment?: HTMLElement;
 }
-export type ReadingPhase = '原文' | '正在翻译' | '双语' | '等待正文' | '未找到可译正文' | '部分未译' | '翻译失败';
+export type ReadingPhase = 'original' | 'translating' | 'bilingual' | 'waitingForText' | 'noTranslatableText' | 'partiallyTranslated' | 'translationFailed';
 
 export class Reader {
   enabled = false;
@@ -83,13 +84,13 @@ export class Reader {
   }
 
   private updatePhase() {
-    if (!this.enabled) this.change(false, '原文');
-    else if (this.queue.size) this.change(true, '正在翻译');
-    else if (this.reportedFailure) this.change(true, this.translatedAny ? '部分未译' : '翻译失败');
-    else if (this.translatedAny) this.change(true, '双语');
+    if (!this.enabled) this.change(false, 'original');
+    else if (this.queue.size) this.change(true, 'translating');
+    else if (this.reportedFailure) this.change(true, this.translatedAny ? 'partiallyTranslated' : 'translationFailed');
+    else if (this.translatedAny) this.change(true, 'bilingual');
     else {
       const waiting = [...this.blocks.values()].some(block => block.state === 'ready');
-      this.change(true, waiting ? '等待正文' : '未找到可译正文');
+      this.change(true, waiting ? 'waitingForText' : 'noTranslatableText');
     }
   }
 
@@ -264,7 +265,7 @@ export class Reader {
         const count = (this.attempts.get(key) ?? 0) + 1;
         this.attempts.set(key, count);
         if (count < 3) { block.state = 'ready'; this.queue.add(block); }
-        else this.notice('网站反复重绘，已保留该段译文。', [['侧栏查看', () => void call({ action: 'tool', tool: 'summary', reading: this.cache.get(key) }).catch(e => this.notice(errorText(e)))]]);
+        else this.notice(t('retainedTranslation'), [[t('viewInSidePanel'), () => void call({ action: 'tool', tool: 'summary', reading: this.cache.get(key) }).catch(e => this.notice(errorText(e)))]]);
       }
     }
     for (const scope of touched) if (scope.isConnected) this.scan(scope);
@@ -275,7 +276,7 @@ export class Reader {
   private schedule() {
     if (this.scheduled || this.inFlight || !this.enabled || !this.queue.size) return;
     this.scheduled = true;
-    this.change(true, '正在翻译');
+    this.change(true, 'translating');
     setTimeout(() => { this.scheduled = false; void this.flush(); }, 35);
   }
   private async translate(task: Task, controller: AbortController) {
@@ -298,7 +299,7 @@ export class Reader {
       const length = utf8.encode(part.text).length;
       if (length > bytes) {
         const { blockId, sourceRevision } = part;
-        translations.set(blockId, { blockId, sourceRevision, error: '该段超过单次翻译长度，请选取部分文字翻译。' });
+        translations.set(blockId, { blockId, sourceRevision, error: t('passageTooLong') });
         continue;
       }
       if (batch.length >= count || size + length > bytes) {
@@ -405,7 +406,7 @@ export class Reader {
             partial.set(index, translated);
             return translated;
           }
-          error ??= row?.error ?? '翻译结果缺失。';
+          error ??= row?.error ?? t('missingTranslation');
           return '';
         });
         const translated = partial.size ? aligned.join('\n\n') : '';
@@ -426,7 +427,7 @@ export class Reader {
     block.attachment?.remove();
     const wrapper = document.createElement('span');
     wrapper.dataset.etTranslation = '';
-    wrapper.lang = translated ? languagePair(this.prefs.webDirection).target : 'zh-CN';
+    wrapper.lang = translated ? languagePair(this.prefs.webDirection).target : t('uiLanguage');
     wrapper.title = engines[this.engine];
     wrapper.style.cssText = 'display:block;margin:.24em 0 .55em;padding-left:.52em;border-left:2px solid #dc9f67;color:inherit;opacity:.86;white-space:pre-wrap;font-size:.94em;';
     if (translated) {
@@ -444,8 +445,8 @@ export class Reader {
     }
     if (error) {
       const retry = document.createElement('button');
-      retry.textContent = '重试此段';
-      retry.lang = 'zh-CN';
+      retry.textContent = t('retryPassage');
+      retry.lang = t('uiLanguage');
       retry.title = error;
       retry.style.display = 'block';
       retry.onclick = () => {
@@ -456,7 +457,7 @@ export class Reader {
         this.schedule();
       };
       wrapper.append(retry);
-      if (!this.reportedFailure) this.notice('「' + engines[this.engine] + '」翻译失败。' + error);
+      if (!this.reportedFailure) this.notice(t('engineFailed', engines[this.engine], error));
       this.reportedFailure = true;
       block.state = 'failed';
     } else block.state = 'done';
@@ -470,7 +471,7 @@ export class Reader {
     this.localInPanel = false;
     this.translatedAny = false;
     this.reportedFailure = false;
-    this.change(false, '原文');
+    this.change(false, 'original');
     for (const [requestId, controller] of this.requests) {
       controller.abort();
       void call({ action: 'cancel', requestId }).catch(() => {});
@@ -485,42 +486,42 @@ export class Reader {
     if (this.enabled) { this.close(); return; }
     const engine = this.engine;
     if (engine !== 'local' && !isOpenEngine(engine) && !this.prefs.configured.includes(engine)) {
-      this.change(false, '翻译失败');
-      this.notice('网页当前使用「' + engines[engine] + '」。请先配置该服务，或在工具栏选择免密钥服务。');
+      this.change(false, 'translationFailed');
+      this.notice(t('engineNeedsSetup', engines[engine]));
       return;
     }
     const generation = ++this.generation;
     this.enabled = true;
     this.localInPanel = engine === 'local' && panelReady;
-    this.change(true, '正在翻译');
+    this.change(true, 'translating');
     this.root = this.readingRoot();
     if (engine === 'text' && !panelReady) {
       try {
         await call({ action: 'tool', tool: 'summary', setupOnly: true });
       } catch (error) {
-        if (generation === this.generation) { this.close(); this.change(false, '翻译失败'); this.notice('「' + engines[engine] + '」未能启动。' + errorText(error)); }
+        if (generation === this.generation) { this.close(); this.change(false, 'translationFailed'); this.notice(t('engineCouldNotStart', engines[engine], errorText(error))); }
         return;
       }
     }
     if (!panelReady && engine === 'local' && await localStatus(this.prefs.webDirection).catch(() => 'unavailable') !== 'available') {
       if (generation !== this.generation) return;
       this.close();
-      this.change(false, '翻译失败');
-      this.notice('本地' + directionLabels[this.prefs.webDirection] + '语言包未就绪。可以打开侧栏启用，或仅在本页试用 Google 旧版翻译。', [
-        ['打开本地翻译设置', () => void call({ action: 'localPanel', direction: this.prefs.webDirection }).catch(error => this.notice(errorText(error)))],
-        ['本页用 Google 翻译', () => { this.selectEngine('google-legacy'); void this.toggle(); }]
+      this.change(false, 'translationFailed');
+      this.notice(t('localPairNotReady', directionLabels[this.prefs.webDirection]), [
+        [t('openOnDeviceSettings'), () => void call({ action: 'localPanel', direction: this.prefs.webDirection }).catch(error => this.notice(errorText(error)))],
+        [t('useGoogleForThisPage'), () => { this.selectEngine('google-legacy'); void this.toggle(); }]
       ]);
       return;
     }
     if (this.enabled && generation === this.generation) {
       this.scan(this.prefs.area === 'all' ? document.body : this.root);
       this.updatePhase();
-      if (!this.blocks.size) this.notice('「' + engines[engine] + '」没有找到符合' + directionLabels[this.prefs.webDirection] + '的正文。可以滚动加载正文，或在阅读设置检查语言方向与翻译范围。');
+      if (!this.blocks.size) this.notice(t('noArticleForDirection', engines[engine], directionLabels[this.prefs.webDirection]));
     }
   }
   async select(text: string, engine = this.engine) {
     const controller = new AbortController();
-    if (utf8.encode(text).length > batchLimits(engine).bytes) throw new Error('所选文字过长，请缩短后再试。');
+    if (utf8.encode(text).length > batchLimits(engine).bytes) throw new Error(t('selectionTooLong'));
     const task: Task = { requestId: crypto.randomUUID(), engine, articleId: this.articleId, generation: this.generation,
       segments: [{ blockId: 'selection', sourceRevision: text, text }] };
     let batch: Batch;
@@ -528,14 +529,14 @@ export class Reader {
       try {
         batch = await localTranslate(task, controller.signal);
       } catch {
-        throw new Error('当前网页的 Chrome 本地划词翻译未就绪。可以在 ET 设置检查语言包，或切换翻译服务。');
+        throw new Error(t('localSelectionNotReady'));
       }
     } else {
       batch = await this.translate(task, controller);
     }
     if (batch.usage) this.entries.set(batch.usage.requestId,{ ...batch.usage, feature: '划词翻译' });
     const first = batch.items[0];
-    if (!first?.translatedText) throw new Error(first?.error ?? '没有返回译文。');
+    if (!first?.translatedText) throw new Error(first?.error ?? t('noTranslation'));
     return first.translatedText;
   }
   usage() { return [...this.entries.values()]; }
@@ -568,11 +569,11 @@ export class Reader {
   locate(articleId: string, id: string, quote: string) {
     this.checkArticle();
     const record = this.mapped.get(id);
-    if (articleId !== this.articleId || !record || !quote) throw new Error('当前文章已变化，请重新总结。');
+    if (articleId !== this.articleId || !record || !quote) throw new Error(t('articleChanged'));
     let node = record.node;
     if (!node.isConnected || !this.read(node).text.includes(quote)) {
       const matches = this.nodes(this.main(), false).filter(candidate => this.read(candidate).text.includes(quote));
-      if (matches.length !== 1) throw new Error('当前页面无法唯一定位这段原文。');
+      if (matches.length !== 1) throw new Error(t('cannotLocateSource'));
       node = matches[0];
     }
     node.scrollIntoView({ block: 'center', behavior: 'instant' });

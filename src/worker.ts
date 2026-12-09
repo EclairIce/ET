@@ -1,3 +1,4 @@
+import { t } from './i18n';
 import { accept, reject, call, pageCall, tools, isEngine, isOpenEngine, isWebDirection, type Batch, type Crop, type Task, type Tool } from './contracts';
 import { aiTranslate, batchLimits, machineTranslate } from './providers';
 import { publicTranslate } from './public-translation';
@@ -25,8 +26,8 @@ chrome.storage.onChanged.addListener((changes, area) => {
 });
 chrome.runtime.onInstalled.addListener(() => {
   chrome.contextMenus.removeAll(() => {
-    chrome.contextMenus.create({ id: 'scan-image', title: '用 ET 识别二维码', contexts: ['image'], documentUrlPatterns: ['http://*/*', 'https://*/*'] });
-    chrome.contextMenus.create({ id: 'translate-selection', title: '用 ET 翻译选区', contexts: ['selection'], documentUrlPatterns: ['http://*/*', 'https://*/*'] });
+    chrome.contextMenus.create({ id: 'scan-image', title: t('contextScanQr'), contexts: ['image'], documentUrlPatterns: ['http://*/*', 'https://*/*'] });
+    chrome.contextMenus.create({ id: 'translate-selection', title: t('contextTranslateSelection'), contexts: ['selection'], documentUrlPatterns: ['http://*/*', 'https://*/*'] });
   });
   void storageReady;
 });
@@ -53,9 +54,9 @@ async function sendOrInject<T>(tabId: number, message: object): Promise<T> {
   try { await chrome.tabs.sendMessage(tabId, { action: 'ping' }, { frameId: 0 }); }
   catch {
     const url = (await chrome.tabs.get(tabId)).url ?? '';
-    if (!/^https?:/.test(url)) throw new Error('Chrome 限制在此页面运行网页工具。');
+    if (!/^https?:/.test(url)) throw new Error(t('restrictedPage'));
     try { await chrome.scripting.executeScript({ target: { tabId }, files: ['content.js'] }); }
-    catch { throw new Error('无法访问当前页面，可使用弹窗里的本机二维码工具。'); }
+    catch { throw new Error(t('cannotAccessCurrentPage')); }
   }
   return pageCall<T>(tabId, message);
 }
@@ -68,19 +69,19 @@ async function panelDispatch<T>(tabId: number, payload: object, documentId?: str
     if (ready) return call<T>({ action: 'panel:dispatch', tabId, payload, documentId });
     await new Promise(resolve => setTimeout(resolve, 90));
   }
-  throw new Error('未连接到当前标签的 ET 侧栏，请打开侧栏后重试。');
+  throw new Error(t('sidePanelDisconnected'));
 }
 async function capture(tabId: number, windowId: number, documentId: string, crop: Crop) {
   const reservation = reservations.get(tabId);
-  if (reservation?.token !== crop.token || reservation.documentId !== documentId) throw new Error('框选任务已失效，请重新框选。');
+  if (reservation?.token !== crop.token || reservation.documentId !== documentId) throw new Error(t('cropExpired'));
   reservations.delete(tabId);
   const changed = reservation.activation, navigation = reservation.navigation;
   const validate = async () => {
     const [active] = await chrome.tabs.query({ active: true, windowId });
-    if (active?.id !== tabId || active.splitViewId !== undefined && active.splitViewId >= 0) throw new Error('活动标签已更换或处于分屏，请切回单页重新框选。');
+    if (active?.id !== tabId || active.splitViewId !== undefined && active.splitViewId >= 0) throw new Error(t('activeTabOrSplitView'));
     const stable = await pageCall<boolean>(tabId, { action: 'captureValid', crop }, documentId);
     if (!stable || changed !== activation.get(windowId) || navigation !== closing.get(tabId)) {
-      throw new Error('页面或视口已变化，请重新框选。');
+      throw new Error(t('viewportChanged'));
     }
   };
   await validate();
@@ -93,7 +94,7 @@ async function capture(tabId: number, windowId: number, documentId: string, crop
     const left = Math.floor(crop.left * sx), top = Math.floor(crop.top * sy);
     const width = Math.ceil((crop.left + crop.width) * sx) - left;
     const height = Math.ceil((crop.top + crop.height) * sy) - top;
-    if (left < 0 || top < 0 || width < 1 || height < 1 || left + width > bitmap.width || top + height > bitmap.height) throw new Error('截图范围已变化，请重新框选。');
+    if (left < 0 || top < 0 || width < 1 || height < 1 || left + width > bitmap.width || top + height > bitmap.height) throw new Error(t('cropBoundsChanged'));
     const canvas = new OffscreenCanvas(width, height);
     canvas.getContext('2d')!.drawImage(bitmap, left, top, width, height, 0, 0, width, height);
     const blob = await canvas.convertToBlob({ type: 'image/png' });
@@ -109,11 +110,11 @@ async function capture(tabId: number, windowId: number, documentId: string, crop
 const selectionTools = new Set<string>(tools.map(([id]) => id));
 function checkTask(task: Task) {
   if (!task || !isEngine(task.engine) || typeof task.requestId !== 'string'
-    || task.direction !== undefined && !isWebDirection(task.direction) || !Number.isSafeInteger(task.generation) || typeof task.articleId !== 'string' || !Array.isArray(task.segments)) throw new Error('翻译任务信息不完整。');
+    || task.direction !== undefined && !isWebDirection(task.direction) || !Number.isSafeInteger(task.generation) || typeof task.articleId !== 'string' || !Array.isArray(task.segments)) throw new Error(t('invalidTranslationTask'));
   const { count, bytes } = batchLimits(task.engine);
   if (!task.segments.length || task.segments.length > count || task.segments.some(segment => typeof segment.text !== 'string'
     || typeof segment.blockId !== 'string' || typeof segment.sourceRevision !== 'string')
-    || new TextEncoder().encode(task.segments.map(segment => segment.text).join('')).length > bytes) throw new Error('本批内容超过翻译引擎限制。');
+    || new TextEncoder().encode(task.segments.map(segment => segment.text).join('')).length > bytes) throw new Error(t('translationBatchTooLarge'));
 }
 chrome.runtime.onMessage.addListener((message, sender, reply) => {
   const action: string = message?.action;
@@ -126,7 +127,7 @@ chrome.runtime.onMessage.addListener((message, sender, reply) => {
   const popupReading = panel && action === 'popupPage' && message.command === 'toggle' && Number.isInteger(message.tabId)
     && message.enabled === false && (message.engine === 'text' || message.engine === 'local' && message.localReady === false);
   const opens = page && (action === 'localPanel' || action === 'tool' && selectionTools.has(message.tool));
-  const opening = opens || popupTool || popupReading ? chrome.sidePanel.open({ tabId: popupTool || popupReading ? message.tabId : tabId! }).then(() => undefined, () => '请从 ET 圆球或工具栏重新打开侧栏。') : undefined;
+  const opening = opens || popupTool || popupReading ? chrome.sidePanel.open({ tabId: popupTool || popupReading ? message.tabId : tabId! }).then(() => undefined, () => t('reopenSidePanel')) : undefined;
   async function run() {
     await storageReady;
     if (action === 'settings') return prefs();
@@ -135,7 +136,7 @@ chrome.runtime.onMessage.addListener((message, sender, reply) => {
       if (err) throw new Error(err);
       const requestedTab = message.tabId as number;
       const [active] = await chrome.tabs.query({ active: true, currentWindow: true });
-      if (active?.id !== requestedTab) throw new Error('活动标签已变化，请重新打开工具栏。');
+      if (active?.id !== requestedTab) throw new Error(t('activeTabChanged'));
       if (message.tool === 'summary') {
         const article = await sendOrInject(requestedTab, { action: 'popupCommand', command: 'article' });
         return panelDispatch(requestedTab, { action: 'summary', article });
@@ -149,9 +150,9 @@ chrome.runtime.onMessage.addListener((message, sender, reply) => {
     }
     if (action === 'popupPage' && panel) {
       const [active] = await chrome.tabs.query({ active: true, currentWindow: true });
-      if (active?.id === undefined) throw new Error('找不到当前标签页。');
+      if (active?.id === undefined) throw new Error(t('noActiveTab'));
       const command = { action: 'popupCommand', command: message.command, engine: message.engine };
-      if (message.tabId !== undefined && active.id !== message.tabId) throw new Error('活动标签已变化，请重新打开工具栏。');
+      if (message.tabId !== undefined && active.id !== message.tabId) throw new Error(t('activeTabChanged'));
       if (message.command === 'readingState' || message.command === 'readingDetails') {
         return pageCall(active.id, command).catch(() => undefined);
       }
@@ -173,7 +174,7 @@ chrome.runtime.onMessage.addListener((message, sender, reply) => {
       await savePrefs({ hidden: [...new Set([...current.hidden, host])] });
       return true;
     }
-    if (!page) throw new Error('请求入口不受支持。');
+    if (!page) throw new Error(t('unsupportedRequestOrigin'));
     const identity = sender.documentId!;
     if (action === 'cancel') {
       requests.get(identity + ':' + message.requestId)?.abort();
@@ -185,15 +186,15 @@ chrome.runtime.onMessage.addListener((message, sender, reply) => {
       checkTask(task);
       const selection = task.segments.length === 1 && task.segments[0].blockId === 'selection';
       const engine = task.engine;
-      if (engine === 'local' && selection) throw new Error('Chrome 本地划词翻译需要在当前网页执行。');
+      if (engine === 'local' && selection) throw new Error(t('runSelectionOnPage'));
       if (engine === 'local' || engine === 'text' && !selection) {
         return panelDispatch<Batch>(tabId!, { action: 'translate', task }, identity);
       }
       const openEngine = isOpenEngine(engine);
       const config = openEngine ? undefined : await profile(engine);
-      if (!openEngine && !config) throw new Error('请先在 ET 设置配置该翻译引擎。');
+      if (!openEngine && !config) throw new Error(t('configureTranslationEngine'));
       const id = identity + ':' + task.requestId;
-      if (requests.has(id)) throw new Error('当前翻译任务已在执行。');
+      if (requests.has(id)) throw new Error(t('translationAlreadyRunning'));
       const controller = new AbortController();
       requests.set(id, controller);
       try {
@@ -233,12 +234,12 @@ chrome.runtime.onMessage.addListener((message, sender, reply) => {
       return panelDispatch(tabId!, { action, token: message.token, image: message.image }, identity);
     }
     if (action === 'reserveCrop') {
-      if (typeof message.token !== 'string' || message.token.length > 80) throw new Error('无效的截图任务。');
+      if (typeof message.token !== 'string' || message.token.length > 80) throw new Error(t('invalidCaptureTask'));
       const currentWindow = sender.tab!.windowId;
       const activeAtStart = activation.get(currentWindow), pageAtStart = closing.get(tabId!);
       const [active] = await chrome.tabs.query({ active: true, windowId: currentWindow });
       if (active?.id !== tabId || activeAtStart !== activation.get(currentWindow) || pageAtStart !== closing.get(tabId!)) {
-        throw new Error('活动标签已变化，请重新框选。');
+        throw new Error(t('activeTabChangedDuringCapture'));
       }
       reservations.set(tabId!, { documentId: identity, token: message.token, activation: activeAtStart, navigation: pageAtStart });
       return true;
@@ -246,11 +247,11 @@ chrome.runtime.onMessage.addListener((message, sender, reply) => {
     if (action === 'crop' && (message.tool === 'scan' || message.tool === 'screenshot')) {
       const crop = message.crop as Crop;
       const values = [crop.left, crop.top, crop.width, crop.height, crop.viewport.width, crop.viewport.height];
-      if (values.some(value => !Number.isFinite(value)) || values[2] <= 0 || values[3] <= 0 || values[4] <= 0 || values[5] <= 0) throw new Error('框选范围无效。');
+      if (values.some(value => !Number.isFinite(value)) || values[2] <= 0 || values[3] <= 0 || values[4] <= 0 || values[5] <= 0) throw new Error(t('invalidCropBounds'));
       const image = await capture(tabId!, sender.tab!.windowId, identity, crop);
       return panelDispatch(tabId!, { action: message.tool === 'scan' ? 'scanImage' : 'visionImage', image, token: crop.token }, identity);
     }
-    throw new Error('未知工具操作。');
+    throw new Error(t('unknownToolAction'));
   }
   void run().then(result => reply(accept(result)), error => reply(reject(error)));
   return true;

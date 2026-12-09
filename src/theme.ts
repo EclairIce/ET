@@ -1,6 +1,7 @@
+import { t } from './i18n';
 export const themes = [
-  { id: 'classic', label: '经典', detail: '暖黑底色，杏橙强调' },
-  { id: 'active-theory', label: 'Active Theory', detail: '青蓝与琥珀渐变，亮黄强调' }
+  { id: 'classic', label: t('classicTheme'), detail: t('classicThemeDetails') },
+  { id: 'active-theory', label: 'Active Theory', detail: t('activeTheoryDetails') }
 ] as const;
 
 export type Theme = typeof themes[number]['id'];

@@ -1,3 +1,4 @@
+import { t } from './i18n';
 import css from './content.css';
 import { toolIcons } from './tool-icons';
 import { accept, reject, call, button, defaults, element, errorText, isEngine, engineLabel, directionLabels, tools, type Crop, type Prefs, type Tool, type Viewport } from './contracts';
@@ -18,6 +19,7 @@ if (!guard.etContent) {
 
 function mount() {
   const host = element('div');
+  host.lang = t('uiLanguage');
   host.dataset.etUi = '';
   const shadow = host.attachShadow({ mode: 'closed' });
   const style = element('style', css);
@@ -31,16 +33,16 @@ function mount() {
     if (preferencesReady) {
       void reader.toggle().catch(reportToggleFailure);
     } else {
-      serviceNote.textContent = '读取翻译设置中…';
+      serviceNote.textContent = t('readingTranslationSettings');
       void refresh().then(() => reader.toggle()).catch(reportToggleFailure);
     }
   });
   orb.className = 'orb'; orb.style.backgroundImage = 'url("' + chrome.runtime.getURL('et.png') + '")';
-  orb.setAttribute('aria-label', 'Eclair Tools · 切换网页双语');
+  orb.setAttribute('aria-label', t('orbToggle'));
   orb.setAttribute('aria-controls', 'et-tools');
   orb.setAttribute('aria-expanded', 'false');
   orb.setAttribute('aria-pressed', 'false');
-  const serviceNote = element('div', '读取翻译设置中…');
+  const serviceNote = element('div', t('readingTranslationSettings'));
   serviceNote.className = 'et-current-service';
   serviceNote.setAttribute('role', 'status');
   stage.append(bridge, orb, menu, serviceNote);
@@ -62,7 +64,7 @@ function mount() {
   let preferencesReady = false;
   let settingsRevision = 0;
   let latestSettingsRead: Promise<void> | undefined;
-  let phase: ReadingPhase = '原文';
+  let phase: ReadingPhase = 'original';
   const reader = new Reader(defaults, notice, (enabled, next) => {
     phase = next;
     orb.setAttribute('aria-pressed', String(enabled));
@@ -70,9 +72,9 @@ function mount() {
   });
 
   function showService() {
-    const label = engineLabel(reader.engine, reader.prefs.textModel) + ' · ' + directionLabels[reader.prefs.webDirection] + ' · ' + phase;
+    const label = engineLabel(reader.engine, reader.prefs.textModel) + ' · ' + directionLabels[reader.prefs.webDirection] + ' · ' + t(phase);
     serviceNote.textContent = label;
-    orb.setAttribute('aria-label', 'Eclair Tools · 切换网页双语 · ' + label);
+    orb.setAttribute('aria-label', t('orbToggleState', label));
   }
 
   function flashService() {
@@ -82,9 +84,9 @@ function mount() {
   }
 
   function reportToggleFailure(error: unknown) {
-    phase = '翻译失败';
+    phase = 'translationFailed';
     showService();
-    notice('无法开始网页翻译。' + errorText(error));
+    notice(t('cannotStartWebTranslation') + ' ' + errorText(error));
   }
 
   function notice(text: string, actions: [string, () => void][] = [], rect?: DOMRect) {
@@ -97,7 +99,7 @@ function mount() {
       panel.style.right = 'auto';
     }
     for (const [label, run] of actions) panel.append(button(label, run));
-    panel.append(button('关闭', () => panel.remove()));
+    panel.append(button(t('close'), () => panel.remove()));
     toast = panel;
     shadow.append(panel);
     return panel;
@@ -187,7 +189,7 @@ function mount() {
     target.contentEditable = 'true';
     target.tabIndex = -1;
     target.setAttribute('role', 'textbox');
-    target.setAttribute('aria-label', 'ET 截图图片粘贴区');
+    target.setAttribute('aria-label', t('pageScreenshotPasteArea'));
     const task = { token, target };
     screenshotPaste = task;
     target.addEventListener('beforeinput', event => event.preventDefault());
@@ -205,7 +207,7 @@ function mount() {
           });
         }
       };
-      file.onerror = () => { if (screenshotPaste === task) notice('无法读取剪贴板图片，请重新粘贴。'); };
+      file.onerror = () => { if (screenshotPaste === task) notice(t('couldNotReadClipboardImage')); };
       file.readAsDataURL(image);
     };
     shadow.append(target);
@@ -244,7 +246,7 @@ function mount() {
         if (activeCrop !== crop) return;
         if (before === viewportRevision) break;
       }
-      if ((visualViewport?.scale ?? 1) !== 1) throw new Error('请先恢复页面缩放，再框选截图。');
+      if ((visualViewport?.scale ?? 1) !== 1) throw new Error(t('resetZoomBeforeCapture'));
       await call({ action: 'reserveCrop', token });
     } catch (error) {
       if (activeCrop !== crop) return;
@@ -259,7 +261,7 @@ function mount() {
     const overlay = element('div'), box = element('div');
     overlay.className = 'crop'; box.className = 'rectangle';
     overlay.tabIndex = -1;
-    overlay.append(element('span', '拖动框选 · Esc 取消'), box);
+    overlay.append(element('span', t('cropHint')), box);
     shadow.append(overlay); cropView = overlay;
     overlay.focus({ preventScroll: true });
     let origin: { x: number; y: number } | undefined;
@@ -293,7 +295,7 @@ function mount() {
       try {
         await paint();
         if (activeCrop !== crop) return;
-        if (!stable(viewport)) throw new Error('页面位置已变化，请重新框选。');
+        if (!stable(viewport)) throw new Error(t('pagePositionChanged'));
         await call({ action: 'crop', tool, crop: selection });
       } catch (error) {
         if (activeCrop === crop) {
@@ -322,7 +324,7 @@ function mount() {
     panel.append(buffer);
     try {
       buffer.select();
-      if (!document.execCommand('copy')) throw new Error('复制失败，请手动选中译文复制。');
+      if (!document.execCommand('copy')) throw new Error(t('copySelectionFailed'));
     } finally {
       buffer.remove();
       if (focused instanceof HTMLElement) focused.focus({ preventScroll: true });
@@ -334,14 +336,14 @@ function mount() {
   function translateSelection(hint?: string) {
     const selected = window.getSelection();
     const text = hint?.trim() || selected?.toString().trim() || '';
-    if (!text) { notice('请先选中要翻译的文字。'); return; }
+    if (!text) { notice(t('selectTextFirst')); return; }
     const rect = selected?.rangeCount ? selected.getRangeAt(0).getBoundingClientRect() : undefined;
     const generation = ++selectionRun, id = reader.articleId;
     selectionText = text;
     keepSelectionToast = undefined;
     const panel = notice('', [], rect);
     panel.setAttribute('role', 'group');
-    panel.setAttribute('aria-label', '划词翻译');
+    panel.setAttribute('aria-label', t('selectionTranslation'));
     const result = element('div');
     result.className = 'selection-result';
     const feedback = element('div');
@@ -350,19 +352,19 @@ function mount() {
     const copyFeedback = element('div');
     copyFeedback.className = 'selection-feedback';
     copyFeedback.setAttribute('role', 'status');
-    const copy = button('复制译文', () => void (async () => {
+    const copy = button(t('copyTranslation'), () => void (async () => {
       const translation = result.textContent;
       copyFeedback.textContent = '';
       copy.disabled = true;
       try {
         await copySelectionText(translation, panel);
-        if (isCurrent() && result.textContent === translation) copyFeedback.textContent = '已复制译文。';
+        if (isCurrent() && result.textContent === translation) copyFeedback.textContent = t('selectionCopied');
       } catch (error) {
         if (isCurrent() && result.textContent === translation) copyFeedback.textContent = errorText(error);
       } finally { copy.disabled = false; }
     })());
     copy.hidden = true;
-    const rewrite = button('用 AI 重译', () => {
+    const rewrite = button(t('retranslateWithAi'), () => {
       keepSelectionToast = panel;
       void run('text', true);
     });
@@ -381,10 +383,10 @@ function mount() {
       busy = true;
       rewrite.disabled = true;
       if (rewriting) {
-        rewrite.textContent = '重译中…';
+        rewrite.textContent = t('retranslating');
         rewrite.setAttribute('aria-busy', 'true');
       }
-      feedback.textContent = rewriting ? '正在请求 AI 重译…' : '正在翻译…';
+      feedback.textContent = rewriting ? t('requestingAiRetranslation') : t('translatingSelection');
       try {
         const translated = await reader.select(text, engine);
         if (!isCurrent()) return;
@@ -392,13 +394,13 @@ function mount() {
         copyFeedback.textContent = '';
         copy.hidden = false;
         rewrite.hidden = engine === 'text' || !reader.prefs.configured.includes('text');
-        feedback.textContent = rewriting ? 'AI 重译完成。' : '';
+        feedback.textContent = rewriting ? t('aiRetranslationComplete') : '';
       } catch (error) {
-        if (isCurrent()) feedback.textContent = (rewriting ? 'AI 重译失败。' : '') + errorText(error);
+        if (isCurrent()) feedback.textContent = (rewriting ? t('aiRetranslationFailed') + ' ' : '') + errorText(error);
       } finally {
         busy = false;
         rewrite.disabled = false;
-        rewrite.textContent = '用 AI 重译';
+        rewrite.textContent = t('retranslateWithAi');
         rewrite.removeAttribute('aria-busy');
       }
     }
@@ -434,13 +436,13 @@ function mount() {
           return true;
         case 'articleSnapshot': return reader.article();
         case 'articleSelection':
-          if (!window.getSelection()?.toString().trim()) throw new Error('请先在原网页选中文字。');
+          if (!window.getSelection()?.toString().trim()) throw new Error(t('selectTextOnPage'));
           return reader.article(true);
         case 'locate': reader.locate(message.articleId, message.id, message.quote); return true;
         case 'usage': return reader.usage();
         case 'imagePixels': {
           const image = imageClick?.currentSrc === message.src ? imageClick : [...document.images].find(i => i.currentSrc === message.src);
-          if (!image?.naturalWidth) throw new Error('图片不可读，请用框选识别。');
+          if (!image?.naturalWidth) throw new Error(t('cannotReadQrImage'));
           const canvas = element('canvas');
           const ratio = Math.min(1, 2400 / Math.max(image.naturalWidth, image.naturalHeight));
           canvas.width = Math.ceil(image.naturalWidth * ratio); canvas.height = Math.ceil(image.naturalHeight * ratio);
@@ -453,17 +455,17 @@ function mount() {
             return { enabled: reader.enabled, engine: reader.engine, direction: reader.prefs.webDirection, localReady: reader.engine === 'local' && await localStatus(reader.prefs.webDirection).catch(() => 'unavailable') === 'available' };
           }
           if (message.command === 'chooseEngine') {
-            if (!isEngine(message.engine)) throw new Error('未知翻译服务。');
+            if (!isEngine(message.engine)) throw new Error(t('unknownTranslationProvider'));
             await refresh();
             reader.selectEngine(message.engine);
-            if (!reader.enabled) phase = '原文';
+            if (!reader.enabled) phase = 'original';
             showService();
             return { enabled: reader.enabled, engine: reader.engine, direction: reader.prefs.webDirection, localReady: reader.engine === 'local' && await localStatus(reader.prefs.webDirection).catch(() => 'unavailable') === 'available' };
           }
           if (message.command === 'toggle') {
-            if (isEngine(message.engine) && message.engine !== reader.engine) throw new Error('本页翻译服务已变化，请重新打开工具栏。');
+            if (isEngine(message.engine) && message.engine !== reader.engine) throw new Error(t('pageProviderChanged'));
             await refresh();
-            if (isEngine(message.engine) && message.engine !== reader.engine) throw new Error('本页翻译服务已变化，请重新打开工具栏。');
+            if (isEngine(message.engine) && message.engine !== reader.engine) throw new Error(t('pageProviderChanged'));
             void reader.toggle(message.panelReady === true);
             return true;
           }
@@ -472,8 +474,8 @@ function mount() {
           if (message.command === 'scan') { await beginCrop('scan'); return true; }
           if (message.command === 'article') return reader.article();
           if (message.command === 'usage') return reader.usage();
-          throw new Error('当前页面工具不可用。');
-        default: throw new Error('当前网页不支持此操作。');
+          throw new Error(t('pageToolsUnavailable'));
+        default: throw new Error(t('unsupportedPageAction'));
       }
     }
     void run().then(result => respond(accept(result)), error => respond(reject(error)));

@@ -1,3 +1,4 @@
+import { t } from './i18n';
 import { accept, reject, call, button, element, errorText, pageCall, tools, engineMenu, engines, engineLabel, isEngine, isOpenEngine, directionLabels, isWebDirection, type WebDirection, type Prefs, type Profile, type ReadingState, type Article, type Batch, type Direction, type Task, type Usage } from './contracts';
 import { aiTranslate, summarize, summaryPrompt, visionSystem, visionTranslate } from './providers';
 import { enableLocal, localStatus, localTranslate } from './local';
@@ -7,13 +8,15 @@ import { watchTheme } from './theme';
 
 void watchTheme();
 
+document.documentElement.lang = t('uiLanguage');
+
 const app = document.querySelector<HTMLElement>('#app')!;
 const popup = document.body.dataset.view === 'popup';
 const header = element('header');
 const icon = element('img'); icon.src = 'et.png'; icon.alt = '';
-const settings = button('设置', () => void chrome.runtime.openOptionsPage());
+const settings = button(t('settings'), () => void chrome.runtime.openOptionsPage());
 if (popup) settings.prepend(popupIcon('settings'));
-header.append(icon, element('strong', 'Eclair Tools'), settings);
+header.append(icon, element('strong', 'ED Tools'), settings);
 const workspace = element('section'); workspace.className = 'section';
 app.append(header, workspace);
 const status = element('p'); status.className = 'status'; status.setAttribute('role', 'status');
@@ -70,7 +73,7 @@ function section(title: string) {
   current++;
   const heading = element('h1', title);
   if (popup) {
-    const back = button('返回工具', () => renderStart(true));
+    const back = button(t('backToTools'), () => renderStart(true));
     back.className = 'popup-back';
     workspace.replaceChildren(back, heading, status);
   } else workspace.replaceChildren(heading, status);
@@ -83,29 +86,33 @@ function row(...items: HTMLElement[]) {
 function text(value: string, name = 'p') {
   const node = document.createElement(name); node.className = 'result'; node.textContent = value; return node;
 }
-function copy(value: string, label = '复制内容') {
-  return button(label, () => void navigator.clipboard.writeText(value).then(() => show('已复制。'), error => show(errorText(error))));
+function copy(value: string, label = t('copyContent')) {
+  return button(label, () => void navigator.clipboard.writeText(value).then(() => show(t('copied')), error => show(errorText(error))));
 }
 function report(promise: Promise<unknown>) { void promise.catch(error => show(errorText(error))); }
-function requireTab() { if (tabId === undefined) throw new Error('找不到当前标签。'); return tabId; }
+function requireTab() { if (tabId === undefined) throw new Error(t('noCurrentTab')); return tabId; }
 async function profileFor(id: 'text' | 'vision') {
   await account;
   const config = await profile(id);
-  if (!config) throw new Error(id === 'text' ? '请先在设置配置文本 AI。' : '请先在设置配置支持图片的 AI 模型。');
+  if (!config) throw new Error(id === 'text' ? t('configureTextAi') : t('configureVisionAi'));
   return config;
 }
 function showUsage() {
   const target = requireTab();
+  const features = {
+    '网页翻译': t('webTranslation'), '划词翻译': t('selectionTranslation'),
+    '文章总结': t('articleSummary'), '截图翻译': t('screenshotTranslation')
+  } satisfies Record<NonNullable<Usage['feature']>, string>;
   report((async () => {
     const pageUsage = await (popup ? call<Usage[]>({ action: 'popupPage', command: 'usage' }) : pageCall<Usage[]>(target, { action: 'usage' })).catch(() => []);
     const values = [...new Map([...pageUsage, ...usage.values()].map(item => [item.requestId, item])).values()];
     const totals = new Map<string, number>();
     for (const item of values) if (item.count !== undefined) {
-      const label = (item.feature ? item.feature + ' · ' : '') + item.unit + (item.estimated ? '（估算）' : '');
+      const label = (item.feature ? features[item.feature] + ' · ' : '') + (item.unit === '字符' ? t('characters') : item.unit) + (item.estimated ? t('estimated') : '');
       totals.set(label, (totals.get(label) ?? 0) + item.count);
     }
     const unknown = values.filter(item => item.count === undefined).length;
-    show(values.length ? [...totals].map(([label, count]) => count + ' ' + label).join('，') + (unknown ? ' · ' + unknown + ' 项用量未知' : '') : '本页还没有云服务用量记录。');
+    show(values.length ? [...totals].map(([label, count]) => count + ' ' + label).join(', ') + (unknown ? ' · ' + t('usageUnknown', unknown) : '') : t('noUsage'));
   })());
 }
 
@@ -119,8 +126,8 @@ function popupIcon(name: string) {
 
 function renderStart(focusTab = false) {
   if (!popup) {
-    section('选择一个工具');
-    workspace.append(row(button('启用 Chrome 本地翻译', () => report(prefs().then(value => setupLocal(false, value.webDirection)))), button('生成二维码', generate), button('查看用量', showUsage)));
+    section(t('chooseTool'));
+    workspace.append(row(button(t('enableChromeTranslation'), () => report(prefs().then(value => setupLocal(false, value.webDirection)))), button(t('generateQr'), generate), button(t('viewUsage'), showUsage)));
     return;
   }
   current++;
@@ -129,14 +136,14 @@ function renderStart(focusTab = false) {
   const tabs = element('div');
   tabs.className = 'popup-tabs';
   tabs.setAttribute('role', 'tablist');
-  tabs.setAttribute('aria-label', '工具分类');
+  tabs.setAttribute('aria-label', t('toolCategories'));
 
   const panel = element('div');
   panel.className = 'popup-actions';
   panel.id = 'popup-tool-panel';
   panel.setAttribute('role', 'tabpanel');
   panel.setAttribute('aria-labelledby', 'popup-tab-' + popupTab);
-  for (const [id, label] of [['reading', '阅读'], ['qr', '二维码']] as const) {
+  for (const [id, label] of [['reading', t('reading')], ['qr', t('qrCode')]] as const) {
     const active = id === popupTab;
     const changeTab = (next: typeof popupTab) => {
       popupTab = next;
@@ -169,13 +176,13 @@ function renderStart(focusTab = false) {
   if (popupTab === 'reading') {
     let reading: ReadingState | undefined;
     const engine = element('select');
-    engine.setAttribute('aria-label', '本页翻译服务');
+    engine.setAttribute('aria-label', t('pageTranslationProvider'));
     engine.disabled = true;
     const label = element('label');
-    const engineCaption = element('span', '本页翻译服务');
+    const engineCaption = element('span', t('pageTranslationProvider'));
     label.className = 'popup-engine';
     label.append(engineCaption, engine);
-    const bilingual = action('切换双语', 'languages', () => {
+    const bilingual = action(t('toggleBilingual'), 'languages', () => {
       if (!reading) return;
       report(call({ action: 'popupPage', command: 'toggle', tabId: requireTab(), ...reading }).then(() => window.close()));
     });
@@ -188,11 +195,11 @@ function renderStart(focusTab = false) {
     function updateReading(value: ReadingState) {
       reading = value;
       engine.value = value.engine;
-      engineCaption.textContent = '本页翻译服务 · ' + directionLabels[value.direction];
-      state.textContent = value.enabled ? '双语' : '原文';
+      engineCaption.textContent = t('pageTranslationProviderDirection', directionLabels[value.direction]);
+      state.textContent = value.enabled ? t('bilingual') : t('original');
       state.hidden = false;
       bilingual.setAttribute('aria-pressed', String(value.enabled));
-      bilingual.setAttribute('aria-label', '切换双语（当前：' + state.textContent + '）');
+      bilingual.setAttribute('aria-label', t('toggleBilingualState', state.textContent));
       bilingual.disabled = false;
     }
     if (tabId !== undefined) {
@@ -208,7 +215,7 @@ function renderStart(focusTab = false) {
           const id = item.value;
           if (id === 'text' && prefs.textModel) item.textContent = engineLabel(id, prefs.textModel);
           if (isEngine(id) && id !== 'local' && !isOpenEngine(id) && !prefs.configured.includes(id)) {
-            item.textContent = engines[id] + '（需配置）';
+            item.textContent = engines[id] + t('needsSetup');
             item.disabled = true;
           }
         }
@@ -225,7 +232,7 @@ function renderStart(focusTab = false) {
         const next = await call<ReadingState>({ action: 'popupPage', command: 'chooseEngine', tabId: target, engine: selected });
         if (version === current) {
           updateReading(next);
-          show('本页使用「' + engines[next.engine] + '」。');
+          show(t('pageProviderSet', engines[next.engine]));
         }
       } catch (error) {
         if (version === current) { updateReading(reading); show(errorText(error)); }
@@ -234,26 +241,26 @@ function renderStart(focusTab = false) {
     panel.append(
       label,
       bilingual,
-      action('划词翻译', 'scan-text', () => report(command('selection').then(() => window.close()))),
-      action('总结全文', 'file-text', () => open('summary')),
-      action('截图翻译', 'image', () => open('screenshot'))
+      action(t('selectionTranslation'), 'scan-text', () => report(command('selection').then(() => window.close()))),
+      action(t('summarizeArticle'), 'file-text', () => open('summary')),
+      action(t('screenshotTranslation'), 'image', () => open('screenshot'))
     );
   } else {
     const pasteShortcut = /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘V' : 'Ctrl+V';
-    const paste = action('粘贴识码', 'clipboard', () => show('复制二维码截图后，按 ' + pasteShortcut + ' 识别。'));
+    const paste = action(t('pasteQr'), 'clipboard', () => show(t('qrPasteShortcut', pasteShortcut)));
     paste.classList.add('popup-primary');
     paste.append(element('kbd', pasteShortcut));
     panel.append(
       paste,
-      action('框选识码', 'scan-qr-code', () => open('scan')),
-      action('生成二维码', 'qr-code', generate)
+      action(t('selectQrArea'), 'scan-qr-code', () => open('scan')),
+      action(t('generateQr'), 'qr-code', generate)
     );
   }
   const footer = element('footer');
   footer.className = 'popup-footer';
   footer.append(
-    button('查看用量', showUsage),
-    button('隐藏本站 ET', () => report(command('hide').then(() => show('已隐藏，可以在设置恢复。'))))
+    button(t('viewUsage'), showUsage),
+    button(t('hideEtOnSite'), () => report(command('hide').then(() => show(t('siteHidden')))))
   );
   workspace.replaceChildren(tabs, panel, status, footer);
   if (focusTab) tabs.querySelector<HTMLButtonElement>('[aria-selected=true]')?.focus();
@@ -261,40 +268,40 @@ function renderStart(focusTab = false) {
 renderStart();
 if (popup) document.addEventListener('paste', event => {
   const image = Array.from(event.clipboardData?.items ?? []).find(item => item.type.startsWith('image/'))?.getAsFile();
-  if (!image) { show('剪贴板里没有图片，请先复制二维码截图。'); return; }
+  if (!image) { show(t('noQrInClipboard')); return; }
   event.preventDefault(); report(scan(image));
 });
 
 async function scan(image: string | Blob) {
-  const id = section('识别二维码');
-  show('正在本机识别…');
+  const id = section(t('scanQr'));
+  show(t('scanningOnDevice'));
   const results = await decodeQr(image);
   if (id !== current) return;
-  show(results.length ? '识别到 ' + results.length + ' 项。' : '没读到二维码，请重新框选或粘贴清晰截图。');
+  show(results.length ? t('qrResultsFound', results.length) : t('noQrFound'));
   for (const value of results) {
     const box = element('div'); box.className = 'card';
     const buttons = row(copy(value));
     try {
       const url = new URL(value);
       if (url.protocol === 'https:' || url.protocol === 'http:') {
-        buttons.append(button('打开链接', () => report(chrome.tabs.create({ url: url.href }))));
+        buttons.append(button(t('openLink'), () => report(chrome.tabs.create({ url: url.href }))));
       }
     } catch { /* Ordinary text has no link action. */ }
     box.append(text(value), buttons); workspace.append(box);
   }
 }
 function generate() {
-  section('生成二维码');
-  const input = element('textarea'); input.placeholder = '输入文字或网址'; input.setAttribute('aria-label', '二维码内容');
-  const preview = element('img'); preview.className = 'preview'; preview.alt = '二维码'; preview.hidden = true;
-  const download = element('a', '下载 PNG'); download.className = 'download'; download.download = 'eclair-qr.png';
+  section(t('generateQr'));
+  const input = element('textarea'); input.placeholder = t('qrInputPlaceholder'); input.setAttribute('aria-label', t('qrContent'));
+  const preview = element('img'); preview.className = 'preview'; preview.alt = t('qrCode'); preview.hidden = true;
+  const download = element('a', t('downloadPng')); download.className = 'download'; download.download = 'ed-tools-qr.png';
   download.setAttribute('aria-disabled', 'true');
   let png: string | undefined, revision = 0;
-  const copyImage = button('复制二维码图片', () => {
+  const copyImage = button(t('copyQrImage'), () => {
     if (!png) return;
     const image = png;
     report(navigator.clipboard.write([new ClipboardItem({ 'image/png': fetch(image).then(response => response.blob()) })])
-      .then(() => show('已复制二维码图片。')).catch(() => show('系统未允许复制图片，可以下载 PNG。')));
+      .then(() => show(t('qrImageCopied'))).catch(() => show(t('copyQrImageBlocked'))));
   });
   copyImage.disabled = true;
   const refresh = async () => {
@@ -307,45 +314,45 @@ function generate() {
       if (version !== revision) return;
       png = result; preview.src = result; preview.hidden = false; download.href = result;
       copyImage.disabled = false; download.setAttribute('aria-disabled', 'false');
-    } catch { if (version === revision) show('文字太长，请缩短后再生成。'); }
+    } catch { if (version === revision) show(t('qrInputTooLong')); }
   };
   input.oninput = () => void refresh();
-  const useUrl = button('使用当前网址', () => { input.value = tabUrl; void refresh(); });
+  const useUrl = button(t('useCurrentUrl'), () => { input.value = tabUrl; void refresh(); });
   useUrl.disabled = !/^https?:/.test(tabUrl);
   workspace.append(input, row(useUrl, copyImage, download), preview);
   input.focus();
 }
 function setupLocal(startWhenReady = false, direction: WebDirection = 'en-zh') {
-  const version = section('Chrome 本地翻译'), target = tabId;
+  const version = section(t('chromeTranslation')), target = tabId;
   const name = directionLabels[direction];
-  const textLine = element('p', '首次使用需要准备' + name + '语言包。也可以只在本页使用 Google 旧版翻译。');
-  const translate = button('使用本地模型翻译当前页', () => report(pageCall(requireTab(), { action: 'localRetry' }, contextDocument)));
+  const textLine = element('p', t('prepareLanguagePackDetails', name));
+  const translate = button(t('translateThisPageOnDevice'), () => report(pageCall(requireTab(), { action: 'localRetry' }, contextDocument)));
   translate.disabled = true;
-  const useGoogle = button('本页用 Google 翻译', () => report(pageCall(requireTab(), { action: 'tryGoogle' }, contextDocument)
-    .then(() => show('当前页已切换为 Google 旧版翻译。'))));
+  const useGoogle = button(t('useGoogleForThisPage'), () => report(pageCall(requireTab(), { action: 'tryGoogle' }, contextDocument)
+    .then(() => show(t('pageGoogleEnabled')))));
   async function enable(start: boolean) {
-    show('正在准备' + name + '语言包…');
+    show(t('preparingPairLanguagePack', name));
     download.disabled = true;
     try {
-      await enableLocal(value => { if (version === current) show('正在下载 · ' + value + '%'); }, direction);
+      await enableLocal(value => { if (version === current) show(t('downloadingProgress', value)); }, direction);
       if (version !== current || target !== tabId) return;
-      show('本地模型已就绪。');
+      show(t('localModelReady'));
       translate.disabled = false;
       if (start) await pageCall(requireTab(), { action: 'localRetry' }, contextDocument);
     } catch (error) {
-      if (version === current) show(errorText(error) + ' 可以改用下方的 Google 旧版翻译。');
+      if (version === current) show(errorText(error) + ' ' + t('canTryGoogle'));
     } finally { download.disabled = false; }
   }
-  const download = button('启用或下载语言包', () => void enable(startWhenReady));
+  const download = button(t('enableOrDownloadLanguagePack'), () => void enable(startWhenReady));
   workspace.append(textLine, row(download, translate, useGoogle));
   void localStatus(direction).then(state => {
     if (version !== current) return;
     if (state === 'available') void enable(startWhenReady);
     else if (state === 'unavailable') {
-      show('这个 Chrome 环境暂不支持本地' + name + '。');
+      show(t('pairLocalTranslationUnavailable', name));
       download.disabled = true;
     }
-  }).catch(() => { if (version === current) show('无法检查 Chrome 本地语言包。'); });
+  }).catch(() => { if (version === current) show(t('chromeLanguagePackCheckFailed')); });
 }
 function reviewField(label: string, value: string, readonly = false) {
   const wrapper = element('label', label);
@@ -359,71 +366,72 @@ function reviewField(label: string, value: string, readonly = false) {
   return { wrapper, editor };
 }
 function reviewDestination(config: Profile) {
-  const provider = element('p', '发送至 ' + new URL(config.endpoint ?? '').host + ' · ' + config.model);
+  const provider = element('p', t('sendDestination', new URL(config.endpoint ?? '').host, config.model ?? ''));
   provider.className = 'muted';
   return provider;
 }
 
 function articleSummary(article?: Article, promptDraft?: string) {
-  const id = section('总结全文'), documentId = contextDocument, tab = requireTab();
+  const id = section(t('summarizeArticle')), documentId = contextDocument, tab = requireTab();
   function previewSource(action: 'articleSelection' | 'articleSnapshot') {
     const edited = promptField && promptField.editor.value !== preset ? promptField.editor.value : undefined;
     report(pageCall<Article>(tab, { action }, documentId).then(next => {
       if (id === current) articleSummary(next, edited);
     }));
   }
-  const summarizeSelection = button('使用选中文字', () => previewSource('articleSelection'));
-  workspace.append(row(summarizeSelection, ...(article?.coverage === '选区' ? [button('改用全文', () => previewSource('articleSnapshot'))] : [])));
+  const summarizeSelection = button(t('useSelectedText'), () => previewSource('articleSelection'));
+  workspace.append(row(summarizeSelection, ...(article?.coverage === '选区' ? [button(t('useFullArticle'), () => previewSource('articleSnapshot'))] : [])));
   const preset = article ? summaryPrompt(article) : '';
-  const promptField = article?.blocks.length ? reviewField('系统提示词', promptDraft ?? preset) : undefined;
+  const promptField = article?.blocks.length ? reviewField(t('systemPrompt'), promptDraft ?? preset) : undefined;
   if (!article?.blocks.length || !promptField) {
-    show('未识别到正文。可以在网页选一段文字，再点「使用选中文字」。');
+    show(t('noArticleForSummary'));
     return;
   }
-  const preview = reviewField(article.coverage === '选区' ? '待发送的选中文字' : '待发送的正文',
+  const preview = reviewField(article.coverage === '选区' ? t('selectionToSend') : t('articleToSend'),
     article.blocks.map(block => '[' + block.blockId + '] ' + block.text).join('\n\n'), true);
   const result = element('section');
   const destination = element('div');
-  const source = element('p', article.title + ' · ' + article.coverage);
+  const coverage = { '选区': t('selectedText'), '正文': t('articleContent'), '部分正文': t('partialArticle') };
+  const source = element('p', article.title + ' · ' + coverage[article.coverage]);
   source.className = 'muted';
   let config: Profile | undefined;
   let sending = false;
   async function run() {
     if (!config || sending || id !== current) return;
     const system = promptField!.editor.value;
-    if (!system.trim()) { show('请填写系统提示词。'); return; }
+    if (!system.trim()) { show(t('systemPromptRequired')); return; }
     const controller = new AbortController();
     activeTask = controller;
     sending = true; send.disabled = true;
     promptField!.editor.disabled = true;
     result.replaceChildren();
-    show('正在生成中文摘要…');
+    show(t('generatingSummary'));
     try {
       const answer = await summarize(article!, config, controller.signal, item => usage.set(item.requestId, { ...item, feature: '文章总结' }), system);
       if (id !== current || controller.signal.aborted) return;
-      show('摘要已生成。');
-      result.append(element('h2', '一句话概括'), text(answer.overview), element('h2', '主要观点'));
+      show(t('summaryComplete'));
+      result.append(element('h2', t('oneSentenceSummary')), text(answer.overview), element('h2', t('keyPoints')));
       for (const point of answer.points) {
         const box = element('div'); box.className = 'card'; box.append(text(point.point));
         if (point.blockIds.length) {
           const quote = element('small', point.quote); quote.className = 'source';
-          box.append(quote, button('看原文', () => report(pageCall(tab, { action: 'locate', articleId: article!.articleId, id: point.blockIds[0], quote: point.quote }, documentId))));
-        } else box.append(element('small', '原文位置待核对'));
+          box.append(quote, button(t('viewOriginal'), () => report(pageCall(tab, { action: 'locate', articleId: article!.articleId, id: point.blockIds[0], quote: point.quote }, documentId))));
+        } else box.append(element('small', t('sourceLocationUnverified')));
         result.append(box);
       }
-      const markdown = '# ' + article!.title + '\n\n来源：' + article!.url + '\n\n' + answer.overview + '\n\n'
+      const markdown = '# ' + article!.title + '\n\n' + t('markdownSource', article!.url) + '\n\n' + answer.overview + '\n\n'
         + answer.points.map(point => '- ' + point.point).join('\n');
-      result.append(row(copy(markdown, '复制 Markdown'), button('用量', showUsage)));
+      result.append(row(copy(markdown, t('copyMarkdown')), button(t('usage'), showUsage)));
     } catch (error) {
       if (id === current && !controller.signal.aborted) show(errorText(error));
     } finally {
       sending = false; send.disabled = false; promptField!.editor.disabled = false;
     }
   }
-  const send = button('发送给 AI', () => void run());
+  const send = button(t('sendToAi'), () => void run());
   send.classList.add('primary'); send.disabled = true;
   workspace.append(source, destination, preview.wrapper, promptField.wrapper, row(send), result);
-  show('确认待发送内容和提示词后再发送。');
+  show(t('confirmContentAndPrompt'));
   void profileFor('text').then(value => {
     if (id !== current) return;
     config = value;
@@ -446,10 +454,10 @@ function stopScreenshotPaste() {
 
 function startScreenshot() {
   const target = requireTab(), documentId = contextDocument, token = crypto.randomUUID();
-  const id = section('手动截图');
+  const id = section(t('takeScreenshot'));
   pendingScreenshot = { tabId: target, documentId, token };
-  show('请在网页内框选所需区域，按 Esc 可取消。');
-  workspace.append(row(button('取消截图', () => screenshotSources('已取消截图。'))));
+  show(t('selectScreenshotArea'));
+  workspace.append(row(button(t('cancelScreenshot'), () => screenshotSources(t('screenshotCancelled')))));
   void pageCall(target, { action: 'beginCrop', tool: 'screenshot', token }, documentId).catch(error => {
     if (id === current) screenshotSources(errorText(error));
   });
@@ -457,13 +465,13 @@ function startScreenshot() {
 
 function screenshotSources(message = '') {
   const target = requireTab(), documentId = contextDocument, token = crypto.randomUUID();
-  const id = section('截图翻译');
+  const id = section(t('screenshotTranslation'));
   const shortcut = /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘V' : 'Ctrl+V';
-  const zone = element('div', '按 ' + shortcut + ' 粘贴已复制的图片');
+  const zone = element('div', t('pasteClipboardShortcut', shortcut));
   zone.className = 'card screenshot-paste-area';
   zone.tabIndex = 0;
-  zone.setAttribute('aria-label', '截图图片粘贴区');
-  const actions = row(button('手动截图', startScreenshot));
+  zone.setAttribute('aria-label', t('screenshotPasteArea'));
+  const actions = row(button(t('takeScreenshot'), startScreenshot));
   workspace.append(zone, actions);
   show(message);
 
@@ -471,7 +479,7 @@ function screenshotSources(message = '') {
   async function receive(image: Blob) {
     if (id !== current || received) return;
     received = true;
-    show('正在读取图片…');
+    show(t('readingImage'));
     let bitmap: ImageBitmap | undefined;
     try {
       bitmap = await createImageBitmap(image);
@@ -481,18 +489,18 @@ function screenshotSources(message = '') {
       canvas.height = bitmap.height;
       canvas.getContext('2d')!.drawImage(bitmap, 0, 0);
       const data = canvas.toDataURL('image/png');
-      if (!data.startsWith('data:image/png')) throw new Error('无法读取这张图片，请重新复制后粘贴。');
+      if (!data.startsWith('data:image/png')) throw new Error(t('couldNotReadImage'));
       imageTranslate(data, 'clipboard');
     } catch {
       received = false;
-      if (id === current) show('无法读取这张图片，请重新复制后粘贴。');
+      if (id === current) show(t('couldNotReadImage'));
     } finally { bitmap?.close(); }
   }
   pastedScreenshot = { tabId: target, documentId, token, receive };
   zone.focus();
   void pageCall(target, { action: 'startScreenshotPaste', token }, documentId).catch(() => {});
 
-  if (navigator.clipboard?.read) actions.append(button('读取剪贴板图片', () => void (async () => {
+  if (navigator.clipboard?.read) actions.append(button(t('readClipboardImage'), () => void (async () => {
     try {
       const items = await navigator.clipboard.read();
       const item = items.find(value => value.types.some(type => type.startsWith('image/')));
@@ -501,9 +509,9 @@ function screenshotSources(message = '') {
         await receive(await item.getType(type));
         return;
       }
-      if (id === current && !received) show('剪贴板里没有图片，请先复制图片。');
+      if (id === current && !received) show(t('noImageInClipboard'));
     } catch {
-      if (id === current && !received) show('可以直接按 ' + shortcut + ' 粘贴。');
+      if (id === current && !received) show(t('pasteShortcutHint', shortcut));
     }
   })()));
 }
@@ -513,35 +521,35 @@ if (!popup) {
     if (event.key !== 'Escape' || !pendingScreenshot) return;
     event.preventDefault();
     event.stopImmediatePropagation();
-    screenshotSources('已取消截图。');
+    screenshotSources(t('screenshotCancelled'));
   }, true);
   document.addEventListener('paste', event => {
     if (!pastedScreenshot) return;
     const file = Array.from(event.clipboardData?.items ?? []).find(item => item.type.startsWith('image/'))?.getAsFile();
-    if (!file) { show('剪贴板里没有可粘贴的图片。'); return; }
+    if (!file) { show(t('noPasteableImage')); return; }
     event.preventDefault();
     void pastedScreenshot.receive(file);
   });
 }
 
 function imageTranslate(image: string, source: 'capture' | 'clipboard' = 'capture') {
-  const id = section('截图翻译');
+  const id = section(t('screenshotTranslation'));
   const preview = element('img');
   preview.className = 'preview ai-crop-preview';
   preview.src = image;
-  preview.alt = source === 'capture' ? '待发送的截图选区' : '待发送的剪贴板图片';
-  const enlarge = button('放大预览', () => {
+  preview.alt = source === 'capture' ? t('capturedImageToSend') : t('clipboardImageToSend');
+  const enlarge = button(t('enlargePreview'), () => {
     const expanded = preview.classList.toggle('expanded');
-    enlarge.textContent = expanded ? '缩小预览' : '放大预览';
+    enlarge.textContent = expanded ? t('reducePreview') : t('enlargePreview');
     enlarge.setAttribute('aria-expanded', String(expanded));
   });
   enlarge.setAttribute('aria-expanded', 'false');
   const select = element('select');
-  select.setAttribute('aria-label', '截图翻译方向');
-  for (const [value, label] of [['auto', '自动判断'], ['en-zh', '英译中'], ['zh-en', '中译英']]) {
+  select.setAttribute('aria-label', t('screenshotTranslationDirection'));
+  for (const [value, label] of [['auto', t('detectAutomatically')], ['en-zh', t('englishToChinese')], ['zh-en', t('chineseToEnglish')]]) {
     const option = element('option', label); option.value = value; select.append(option);
   }
-  const prompt = reviewField('系统提示词', visionSystem);
+  const prompt = reviewField(t('systemPrompt'), visionSystem);
   const destination = element('div');
   const result = element('section');
   let config: Profile | undefined;
@@ -549,41 +557,41 @@ function imageTranslate(image: string, source: 'capture' | 'clipboard' = 'captur
   async function run(automatic = false) {
     if (!config || sending || id !== current) return;
     const system = prompt.editor.value;
-    if (!system.trim()) { show('请填写系统提示词。'); return; }
+    if (!system.trim()) { show(t('systemPromptRequired')); return; }
     const direction = select.value as Direction;
     const controller = new AbortController();
     activeTask = controller;
     sending = true;
     send.disabled = true; prompt.editor.disabled = true; select.disabled = true;
-    send.textContent = 'AI 翻译中…';
+    send.textContent = t('aiTranslating');
     send.setAttribute('aria-busy', 'true');
     result.replaceChildren();
-    show(automatic ? '正在自动发送图片，等待 AI 返回译文…' : '正在发送图片，等待 AI 返回译文…');
+    show(automatic ? t('sendingImageAutomatically') : t('sendingImage'));
     let failed = false;
     try {
       const translated = await visionTranslate(image, direction, config, controller.signal, system);
       if (id !== current || controller.signal.aborted) return;
       usage.set(translated.usage.requestId, { ...translated.usage, feature: '截图翻译' });
-      show(translated.blocks.length ? '翻译已完成。' : '图片里没有可读文字，可以更换图片。');
+      show(translated.blocks.length ? t('translationComplete') : t('noReadableImageText'));
       if (!translated.blocks.length) return;
       const target = translated.blocks.map(block => block.translation).join('\n');
       const source = translated.blocks.map(block => block.source).join('\n');
-      result.append(element('h2', '译文'), text(target), copy(target, '复制译文'), element('h2', '识别原文'), text(source), copy(source, '复制原文'));
-      if (translated.notes.length) result.append(element('h2', '英文语法与词组'), text(translated.notes.join('\n')));
-      result.append(row(button('用量', showUsage)));
+      result.append(element('h2', t('translation')), text(target), copy(target, t('copyTranslation')), element('h2', t('recognizedText')), text(source), copy(source, t('copyOriginal')));
+      if (translated.notes.length) result.append(element('h2', t('englishGrammarAndPhrases')), text(translated.notes.join('\n')));
+      result.append(row(button(t('usage'), showUsage)));
     } catch (error) {
       failed = true;
-      if (id === current && !controller.signal.aborted) show('AI 翻译失败。' + errorText(error));
+      if (id === current && !controller.signal.aborted) show(t('aiTranslationFailed') + ' ' + errorText(error));
     } finally {
       sending = false; send.disabled = false; prompt.editor.disabled = false; select.disabled = false;
-      send.textContent = failed ? '重试翻译' : '发送给 AI';
+      send.textContent = failed ? t('retryTranslation') : t('sendToAi');
       send.removeAttribute('aria-busy');
     }
   }
-  const send = button('发送给 AI', () => void run());
+  const send = button(t('sendToAi'), () => void run());
   send.classList.add('primary'); send.disabled = true;
-  workspace.append(destination, preview, row(enlarge, select), prompt.wrapper, row(send, button('更换图片', () => screenshotSources())), result);
-  show('正在读取视觉 AI 设置…');
+  workspace.append(destination, preview, row(enlarge, select), prompt.wrapper, row(send, button(t('changeImage'), () => screenshotSources())), result);
+  show(t('readingVisionSettings'));
   let edited = false;
   select.onchange = () => { edited = true; };
   prompt.editor.oninput = () => { edited = true; };
@@ -593,7 +601,7 @@ function imageTranslate(image: string, source: 'capture' | 'clipboard' = 'captur
     destination.append(reviewDestination(value));
     send.disabled = false;
     if (preferences.screenshotAuto && !edited) void run(true);
-    else show('确认图片和提示词后再发送。');
+    else show(t('confirmImageAndPrompt'));
   }).catch(error => { if (id === current) show(errorText(error)); });
 }
 
@@ -609,14 +617,14 @@ chrome.runtime.onMessage.addListener((message, sender, reply) => {
   if (message.action !== 'panel:dispatch') return;
   async function run(): Promise<Batch | boolean> {
     await ready;
-    if (message.tabId !== tabId) throw new Error('侧栏所属标签已变化。');
+    if (message.tabId !== tabId) throw new Error(t('sidePanelTabChanged'));
     const payload = message.payload;
     if (payload.action === 'pasteScreenshot') {
       const target = pastedScreenshot;
       if (target && target.token === payload.token && (!target.documentId || target.documentId === message.documentId)
         && typeof payload.image === 'string' && /^data:image\/[\w.+-]+;base64,/.test(payload.image)) {
         void fetch(payload.image).then(response => response.blob()).then(target.receive).catch(() => {
-          if (pastedScreenshot === target) show('无法读取剪贴板图片，请重新粘贴。');
+          if (pastedScreenshot === target) show(t('couldNotReadClipboardImage'));
         });
       }
       return true;
@@ -627,18 +635,18 @@ chrome.runtime.onMessage.addListener((message, sender, reply) => {
       pendingScreenshot = undefined;
       contextDocument = message.documentId ?? contextDocument;
       if (payload.action === 'visionImage') imageTranslate(payload.image);
-      else screenshotSources(typeof payload.error === 'string' ? payload.error : '已取消截图。');
+      else screenshotSources(typeof payload.error === 'string' ? payload.error : t('screenshotCancelled'));
       return true;
     }
     if (contextDocument && message.documentId && message.documentId !== contextDocument) reset();
     contextDocument = message.documentId ?? contextDocument;
     switch (payload.action) {
       case 'localSetup': setupLocal(payload.startWhenReady === true, isWebDirection(payload.direction) ? payload.direction : undefined); break;
-      case 'translationSetup': section('AI 网页翻译'); show('译文会显示在原文下方。保持侧栏打开。'); workspace.append(button('查看用量', showUsage)); break;
-      case 'waitingCrop': section(tools.find(([key]) => key === payload.tool)![1]); show('请在网页内框选所需区域。'); break;
+      case 'translationSetup': section(t('aiWebTranslation')); show(t('aiTranslationPanelOpen')); workspace.append(button(t('viewUsage'), showUsage)); break;
+      case 'waitingCrop': section(tools.find(([key]) => key === payload.tool)![1]); show(t('selectAreaOnPage')); break;
       case 'summary': articleSummary(payload.article); break;
       case 'generate': generate(); break;
-      case 'readTranslation': section('段落译文'); workspace.append(text(payload.reading), copy(payload.reading)); break;
+      case 'readTranslation': section(t('paragraphTranslation')); workspace.append(text(payload.reading), copy(payload.reading)); break;
       case 'scanImage': void scan(payload.image).catch(error => show(errorText(error))); break;
       case 'screenshotSources': screenshotSources(); break;
       case 'startScreenshot': startScreenshot(); break;
@@ -652,7 +660,7 @@ chrome.runtime.onMessage.addListener((message, sender, reply) => {
           return batch;
         } finally { translations.delete(task.requestId); }
       }
-      default: throw new Error('侧栏操作不可用。');
+      default: throw new Error(t('sidePanelActionUnavailable'));
     }
     return true;
   }

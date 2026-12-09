@@ -1,3 +1,4 @@
+import { t } from './i18n';
 import { aiEndpoint } from './providers';
 
 export interface CatalogModel {
@@ -72,22 +73,22 @@ export async function loadModelCatalog(endpoint: string, key: string, provider: 
         credentials: 'omit', redirect: 'error', cache: 'no-store' });
     } catch (error) {
       signal.throwIfAborted();
-      if (error instanceof Error && error.name === 'TimeoutError') throw new Error('获取模型超时，请重试或手动填写。');
-      throw new Error('无法连接模型列表，请检查服务地址和网络。');
+      if (error instanceof Error && error.name === 'TimeoutError') throw new Error(t('modelListTimedOut'));
+      throw new Error(t('modelListConnectionFailed'));
     }
-    if (response.status === 401 || response.status === 403) throw new Error('服务拒绝读取模型列表，请检查 API 密钥和权限。');
-    if (response.status === 404 || response.status === 405 || response.status === 501) throw new Error('此服务未提供模型列表，可以手动填写模型 ID。');
-    if (response.status === 429) throw new Error('获取模型过于频繁，请稍后重试。');
-    if (!response.ok) throw new Error('获取模型失败（HTTP ' + response.status + '），可以手动填写模型 ID。');
+    if (response.status === 401 || response.status === 403) throw new Error(t('modelListAccessDenied'));
+    if (response.status === 404 || response.status === 405 || response.status === 501) throw new Error(t('modelListUnsupported'));
+    if (response.status === 429) throw new Error(t('modelListRateLimited'));
+    if (!response.ok) throw new Error(t('modelListHttpError', response.status));
     const data = record(await response.json().catch(() => undefined));
     const models = data?.[gemini ? 'models' : 'data'];
-    if (!Array.isArray(models)) throw new Error('服务返回的模型列表格式不兼容，可以手动填写模型 ID。');
+    if (!Array.isArray(models)) throw new Error(t('modelListFormatInvalid'));
     for (const value of models) {
       const model = usableModel(value, provider);
       if (model && (!results.has(model.id) || model.vision !== undefined)) results.set(model.id, model);
     }
     next = gemini && typeof data?.nextPageToken === 'string' ? data.nextPageToken : '';
-    if (next && (pages.has(next) || pages.size >= 39)) throw new Error('服务返回的模型分页异常，请稍后重试。');
+    if (next && (pages.has(next) || pages.size >= 39)) throw new Error(t('modelListPaginationInvalid'));
   } while (next);
 
   return [...results.values()].sort((a, b) => a.id.localeCompare(b.id, undefined, { numeric: true }));

@@ -1,3 +1,4 @@
+import { t } from './i18n';
 import { languagePair, type Batch, type Task, type WebDirection } from './contracts';
 
 interface LocalModel {
@@ -17,7 +18,7 @@ const models = new Map<WebDirection, Promise<LocalModel>>();
 
 export async function enableLocal(progress?: (percent: number) => void, direction: WebDirection = 'en-zh'): Promise<void> {
   const translator = api();
-  if (!translator) throw new Error('当前页面无法使用 Chrome 本地翻译，请打开 ET 侧栏检查。');
+  if (!translator) throw new Error(t('localTranslationUnavailable'));
   let instance = models.get(direction);
   if (!instance) {
     instance = translator.create({
@@ -40,7 +41,7 @@ export async function localStatus(direction: WebDirection = 'en-zh') {
 export async function localTranslate(task: Task, signal: AbortSignal): Promise<Batch> {
   const direction = task.direction ?? 'en-zh';
   if (!models.has(direction) && await localStatus(direction) !== 'available') {
-    throw new Error('本地语言包未就绪。打开 ET 侧栏启用模型，或手动选择已配置的云引擎。');
+    throw new Error(t('localModelUnavailable'));
   }
   await enableLocal(undefined, direction);
   const model = await models.get(direction)!;

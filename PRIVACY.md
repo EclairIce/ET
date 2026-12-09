@@ -1,25 +1,27 @@
-# Eclair Tools 隐私说明
+# ED Tools Privacy Policy
 
-生效日期：2026 年 12 月 9 日
+English · [简体中文](PRIVACY.zh-CN.md)
 
-Eclair Tools 是浏览器扩展，用于网页阅读、翻译、摘要及二维码处理。扩展开发者不运营代理服务器来接收这些操作里的数据。
+Effective December 9, 2026
 
-## 使用和传输的数据
+ED Tools is a Chrome extension for bilingual reading, translation, summaries, and QR codes. The developer does not operate a proxy that receives the content processed by these features.
 
-| 功能 | 数据怎样处理 |
+## What ED Tools processes
+
+| Feature | How it uses data |
 | --- | --- |
-| 网页和划词翻译 | Chrome 本地模式在设备上处理文字。选用外部服务时，ET 在你开启翻译后将需翻译的文字或你选中的文字、语言方向交给所选服务。双语模式开启后，页面滚动加载且进入翻译范围的新段落也会继续交给该服务。 |
-| 文章总结 | ET 在侧栏展示待发送的正文或选中文字。你确认后，ET 将这部分文字、段落标识和系统提示词交给已配置的文本模型。 |
-| 截图翻译 | 你可框选当前可见标签页，或在截图翻译中主动粘贴或读取剪贴板图片。ET 在本机裁剪或读取图片，向配置的视觉服务提交本次图片、翻译方向和系统提示词。默认先预览并确认。开启即时翻译后，完成框选或主动导入图片会直接提交。 |
-| 二维码 | ET 在本机处理主动粘贴或选中的图像，以及你输入的生成内容。打开二维码中的链接由你另行触发。 |
-| 配置和连接测试 | 自带 API 密钥仅在向相应服务发起翻译、摘要、模型列表获取或连接测试时使用。连接测试使用扩展自带的测试文本或图片。 |
+| Page and selection translation | Chrome's on-device translation processes text on your device. If you use an external provider, ED Tools sends the text and language direction to that provider when you start translation. While bilingual mode is on, new paragraphs within the translation scope may also be sent as you scroll. |
+| Article summaries | ED Tools shows the article or selection for review. Once you confirm, it sends that text, passage IDs, and the system prompt to your configured text model. |
+| Screenshot translation | ED Tools crops the capture on your device or reads the image you actively paste or import. It sends the resulting image, translation direction, and system prompt to your selected vision provider. It asks for confirmation by default. If you enable immediate sending, completing a selection or importing an image sends it without a second step. |
+| QR codes | ED Tools processes your input and images on your device. You choose whether to open detected links. |
+| Provider configuration | ED Tools uses supplied API keys only to authenticate requests to that provider for translation, summaries, model lists, or connection tests. Connection tests use bundled sample content. |
 
-外部服务的保存期限、地区、计费和进一步处理，由相应服务的条款和隐私政策约定。用户配置自定义服务时，接收数据的是配置地址对应的服务。
+The provider you choose (including a custom endpoint) determines its own retention, processing locations, and billing under its terms and privacy policy.
 
-## 保存在设备上的数据
+## Data stored on your device
 
-浏览器保存扩展设置、站点显示偏好和主题。API 密钥默认保存于浏览器会话；勾选「在此设备记住密钥」后会保存在本机 Chrome 配置文件内。可以在对应服务中删除凭据，也可以移除扩展以清理其本机配置。译文和任务结果在当前页面或结果界面临时处理。
+Chrome stores extension settings, site preferences, and the theme. API keys are saved for the current browser session by default. If you choose **Remember the key on this device**, Chrome stores the key in its local profile. You can remove the credentials in Settings or remove the extension to clear its local configuration. Translation and task results are held temporarily in the page or result view.
 
-ET 不向开发者服务器上传翻译内容、截图、API 密钥或浏览记录，不出售用户数据，也不将这些信息用于广告。Eclair Tools 按照 [Chrome 应用商店用户数据政策的有限使用要求](https://developer.chrome.com/docs/webstore/program-policies/limited-use)处理数据。
+ED Tools does not send translations, screenshots, API keys, or browsing history to a developer server. The developer does not sell user data or use it for advertising. ED Tools handles data in accordance with the [Chrome Web Store Limited Use requirements](https://developer.chrome.com/docs/webstore/program-policies/limited-use).
 
-隐私和安全相关问题可通过 [项目反馈入口](https://github.com/Eclair732/ET/issues)联系维护者。公开反馈中请省略 API 密钥、截图原件和私密页面内容。
+For privacy and security questions, [contact the maintainer on GitHub](https://github.com/Eclair732/ET/issues). Keep API keys, private pages, and original screenshots out of public reports.

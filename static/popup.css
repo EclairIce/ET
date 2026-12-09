@@ -141,7 +141,7 @@ body[data-view="popup"] .preview { margin: 10px 0 0; width: fit-content; }
 
 .popup-engine {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr);
   align-items: center;
   gap: 9px;
   margin: 0 0 3px;

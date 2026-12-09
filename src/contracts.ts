@@ -1,8 +1,9 @@
+import { t } from './i18n';
 export const tools = [
-  ['summary', '总结全文'],
-  ['screenshot', '截图翻译'],
-  ['scan', '识别二维码'],
-  ['generate', '生成二维码']
+  ['summary', t('summarizeArticle')],
+  ['screenshot', t('screenshotTranslation')],
+  ['scan', t('scanQr')],
+  ['generate', t('generateQr')]
 ] as const;
 
 export type Tool = typeof tools[number][0];
@@ -12,22 +13,22 @@ export type CloudEngine = 'azure' | 'google' | 'youdao';
 export type Engine = 'local' | OpenEngine | CloudEngine | 'text';
 export type ProfileId = CloudEngine | 'text' | 'vision';
 export const engines: Record<Engine, string> = {
-  local: 'Chrome 本地翻译',
-  'google-legacy': 'Google 旧版翻译', 'microsoft-web': '微软网页翻译', mymemory: 'MyMemory',
-  azure: '微软 Azure', google: 'Google Cloud', youdao: '有道智云', text: '自定义文本 AI'
+  local: t('chromeTranslation'),
+  'google-legacy': t('googleLegacy'), 'microsoft-web': t('microsoftWeb'), mymemory: 'MyMemory',
+  azure: t('microsoftAzure'), google: 'Google Cloud', youdao: t('youdao'), text: t('customTextAi')
 };
 export function engineLabel(engine: Engine, textModel?: string) {
   return engine === 'text' && textModel ? engines.text + ' · ' + textModel : engines[engine];
 }
 export const engineGroups = [
-  { label: '本地', ids: ['local'] },
-  { label: '免密钥', ids: openEngines },
-  { label: '需要服务凭据', ids: ['azure', 'google', 'youdao', 'text'] }
+  { label: t('onDevice'), ids: ['local'] },
+  { label: t('noKeyRequired'), ids: openEngines },
+  { label: t('requiresCredentials'), ids: ['azure', 'google', 'youdao', 'text'] }
 ] as const;
 export const publicEngineDetails: Record<OpenEngine, string> = {
-  'google-legacy': 'Google 的旧版浏览器接口，免密钥，可能限流。',
-  'microsoft-web': 'Edge 使用的网页翻译接口，免密钥，可能变更或限流。',
-  mymemory: '匿名使用每日 5,000 字符；适合短段落。'
+  'google-legacy': t('googleLegacyDetails'),
+  'microsoft-web': t('microsoftWebDetails'),
+  mymemory: t('mymemoryDetails')
 };
 export const isEngine = (id: unknown): id is Engine => typeof id === 'string' && Object.hasOwn(engines, id);
 export const isOpenEngine = (id: Engine): id is OpenEngine => openEngines.some(engine => engine === id);
@@ -62,7 +63,7 @@ export interface Viewport { width: number; height: number; x: number; y: number;
 export interface Crop { left: number; top: number; width: number; height: number; viewport: Viewport; token: string; }
 export type WebDirection = 'en-zh' | 'zh-en';
 export type Direction = 'auto' | WebDirection;
-export const directionLabels: Record<WebDirection, string> = { 'en-zh': '英译中', 'zh-en': '中译英' };
+export const directionLabels: Record<WebDirection, string> = { 'en-zh': t('englishToChinese'), 'zh-en': t('chineseToEnglish') };
 export const isWebDirection = (value: unknown): value is WebDirection => value === 'en-zh' || value === 'zh-en';
 export function languagePair(direction: WebDirection = 'en-zh', chinese = 'zh-CN') {
   return direction === 'zh-en' ? { source: chinese, target: 'en' } : { source: 'en', target: chinese };
@@ -81,7 +82,7 @@ export async function pageCall<T>(tab: number, message: object, documentId?: str
 }
 
 function unwrap<T>(reply: Reply<T> | undefined): T {
-  if (!reply) throw new Error('当前工具未连接，请重新打开后重试。');
+  if (!reply) throw new Error(t('toolDisconnected'));
   if (!reply.ok) throw new Error(reply.error);
   return reply.value;
 }

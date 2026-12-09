@@ -1,3 +1,4 @@
+import { t } from './i18n';
 import { languagePair, type Batch, type OpenEngine, type Task, type WebDirection } from './contracts';
 
 const encoder = new TextEncoder();
@@ -28,7 +29,7 @@ function splitText(text: string, limit: number): string[] {
 
 async function request(url: string | URL, signal: AbortSignal, body?: string[]) {
   const origin = new URL(url).origin;
-  if ((pausedUntil.get(origin) ?? 0) > Date.now()) throw new Error('该服务暂时达到使用限制，请稍后重试或手动切换引擎。');
+  if ((pausedUntil.get(origin) ?? 0) > Date.now()) throw new Error(t('temporaryUsageLimit'));
   let response: Response;
   try {
     response = await fetch(url, {
@@ -37,20 +38,20 @@ async function request(url: string | URL, signal: AbortSignal, body?: string[]) 
       body: body ? JSON.stringify(body) : undefined
     });
   } catch (error) {
-    if (signal.aborted && signal.reason instanceof DOMException && signal.reason.name === 'TimeoutError') throw new Error('免费翻译服务响应超时，请稍后重试。');
+    if (signal.aborted && signal.reason instanceof DOMException && signal.reason.name === 'TimeoutError') throw new Error(t('freeProviderTimedOut'));
     signal.throwIfAborted();
-    throw new Error('无法连接该翻译服务，请检查网络或切换引擎。');
+    throw new Error(t('publicProviderConnectionFailed'));
   }
   if (response.status === 429) {
     const retry = response.headers.get('Retry-After');
     const seconds = retry && /^\d+$/.test(retry) ? Number(retry) : NaN;
     const delay = Number.isFinite(seconds) ? seconds * 1000 : retry ? Date.parse(retry) - Date.now() : 15000;
     pausedUntil.set(origin, Date.now() + (Number.isFinite(delay) ? Math.max(1000, delay) : 15000));
-    throw new Error('该服务正在限流，请稍后重试或手动切换引擎。');
+    throw new Error(t('publicProviderRateLimited'));
   }
-  if (!response.ok) throw new Error('该服务暂不可用（HTTP ' + response.status + '），请稍后重试或手动切换引擎。');
+  if (!response.ok) throw new Error(t('publicServiceHttpError', response.status));
   try { return await response.json(); }
-  catch { throw new Error('翻译服务未返回有效结果。'); }
+  catch { throw new Error(t('invalidTranslationResponse')); }
 }
 
 async function translateText(engine: Exclude<OpenEngine, 'microsoft-web'>, text: string, signal: AbortSignal, direction?: WebDirection): Promise<string> {
@@ -64,7 +65,7 @@ async function translateText(engine: Exclude<OpenEngine, 'microsoft-web'>, text:
       const data = await request(url, signal);
       const sentences = Array.isArray(data?.[0]) ? data[0] : [];
       const output = sentences.map((item: unknown) => Array.isArray(item) && typeof item[0] === 'string' ? item[0] : '').join('');
-      if (!output) throw new Error('Google 旧版接口没有返回译文。');
+      if (!output) throw new Error(t('googleLegacyNoResult'));
       translated.push(output);
     } else {
       const url = new URL('https://api.mymemory.translated.net/get');
@@ -73,11 +74,11 @@ async function translateText(engine: Exclude<OpenEngine, 'microsoft-web'>, text:
       const status = Number(data?.responseStatus);
       if (status === 429 || data?.quotaFinished === true || /used all available|daily.*limit/i.test(String(data?.responseDetails ?? ''))) {
         pausedUntil.set(url.origin, Date.now() + 60000);
-        throw new Error('MyMemory 匿名额度暂不可用，请稍后重试或手动切换引擎。');
+        throw new Error(t('mymemoryLimitReached'));
       }
       const output = data?.responseData?.translatedText;
       if (status !== 200 || typeof output !== 'string' || !output.trim() || /^MYMEMORY WARNING:/i.test(output)) {
-        throw new Error('MyMemory 没有返回可用译文。');
+        throw new Error(t('mymemoryNoResult'));
       }
       translated.push(output);
     }
@@ -94,7 +95,7 @@ export async function publicTranslate(engine: OpenEngine, task: Task, signal: Ab
     const url = new URL('https://edge.microsoft.com/translate/translatetext');
     url.search = new URLSearchParams({ to: target, isEnterpriseClient: 'false' }).toString();
     const data = await request(url, combined, texts);
-    if (!Array.isArray(data) || data.length !== texts.length) throw new Error('微软网页翻译返回的段落和请求不一致，请重试。');
+    if (!Array.isArray(data) || data.length !== texts.length) throw new Error(t('microsoftWebPassageMismatch'));
     translated = data.map(entry => typeof entry?.translations?.[0]?.text === 'string' ? entry.translations[0].text : undefined);
   } else {
     translated = [];
@@ -102,7 +103,7 @@ export async function publicTranslate(engine: OpenEngine, task: Task, signal: Ab
   }
   return {
     items: task.segments.map(({ blockId, sourceRevision }, i) => ({
-      blockId, sourceRevision, translatedText: translated[i], error: translated[i] ? undefined : '服务未返回该段译文。'
+      blockId, sourceRevision, translatedText: translated[i], error: translated[i] ? undefined : t('noTranslationForSegment')
     })),
     usage: { requestId: task.requestId, count: texts.reduce((sum, text) => sum + [...text].length, 0), unit: '字符', estimated: true }
   };

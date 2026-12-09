@@ -1,13 +1,13 @@
-# Eclair Tools 上架 Chrome 应用商店
+# ED Tools 上架 Chrome 应用商店
 
 ## 1. 提交材料
 
 | 后台字段 | 可使用的材料 |
 | --- | --- |
-| 扩展 ZIP | [GitHub Releases](https://github.com/Eclair732/ET/releases/latest) 的 `Eclair-Tools-0.1.0.zip`。ZIP 根目录包含 `manifest.json`。 |
-| 商品名称 | Eclair Tools |
-| 分类和语言 | 建议选择「生产力」及简体中文。后台以实际显示的分类为准。 |
-| 宣传短说明 | 网页中英双语阅读、截图翻译和 AI 摘要，支持自选翻译服务。 |
+| 扩展 ZIP | [GitHub Releases](https://github.com/Eclair732/ET/releases/latest) 的当前版本 ZIP，或运行 `npm run package:chrome` 生成商店上传包。ZIP 根目录包含 `manifest.json`。 |
+| 商品名称 | ED Tools |
+| 分类和语言 | 选择「效率 → 工具」，以英文为默认商店语言。扩展包还包含简体中文资源。 |
+| 宣传短说明 | Read pages in Chinese and English, translate screenshots, summarize articles, and scan or create QR codes. |
 | 商店图标 | [128 × 128 ET 图标](../static/et.png) |
 | 商店截图 | [网页双语](store-assets/01-bilingual.png)、[服务设置](store-assets/02-settings.png)，均为 1280 × 800 的实际界面截图。 |
 | 隐私政策 | [公开隐私说明](https://github.com/Eclair732/ET/blob/main/PRIVACY.md) |
@@ -15,18 +15,18 @@
 
 [官方详情页材料要求](https://developer.chrome.com/docs/webstore/cws-dashboard-listing)
 
-### 可粘贴的详细介绍
+### 英文商品详情
 
-Eclair Tools 帮你读外文网页。点页面右侧的 ET，把需要看的内容切成原文与译文对照。可以选择 Chrome 本地翻译、免密钥翻译服务，或者用自己配置的 AI 模型。
+ED Tools helps you read web pages in Chinese and English. Click the orange ET button to show translations below the original paragraphs. Select text to translate it in place, or review an article before sending it to your configured text AI model for a summary.
 
-只想看重点时，可以把文章正文或选中的文字打开到侧栏，检查内容和提示词，再发给你设置的 AI 生成摘要。图片里的文字可以框选或粘贴到 ET 侧栏翻译。默认先预览，也可在设置中开启即时发送。工具栏另提供本机二维码识别和生成。
+Web translation uses Google's legacy translation service by default. Switch to Chrome's on-device translation or choose another supported provider in Settings. To translate a screenshot, select an area or paste an image. Images are shown for review before sending by default, and you can enable immediate sending in Settings. QR codes are scanned and generated on your device.
 
-使用外部翻译或 AI 服务时，翻译所需的网页文字、选中文字、框选截图或用户主动导入的图片会直接发送给你选择的服务，相关的凭据用于该服务的身份验证。Chrome 本地翻译与二维码功能在设备上处理内容。
+When you use an external service, ED Tools sends the text or image needed for the operation directly to your chosen provider. Your API key, if required, authenticates that request. The interface is available in English and Simplified Chinese, with English as the fallback.
 
 ## 2. 开发者后台提交步骤
 
 1. 用用于发布的 Google 帐号进入 [Chrome 应用商店开发者后台](https://chrome.google.com/webstore/devconsole)。首次发布需要注册开发者帐号并缴纳一次性注册费；根据后台完成帐号验证。
-2. 点击「添加新商品」，上传 Release 中的 ZIP。
+2. 首次上架时点击「添加新商品」并上传 ZIP。更新现有草稿时，在「文件包」上传版本号更高的 ZIP。
 3. 在「商品详情」上传图标、截图和介绍，填写项目及反馈链接。
 4. 在「隐私权做法」填写用途、权限理由和数据说明，附上公开隐私政策。根据后台现行字段如实申报网页内容、截图，以及用户填写的凭据怎样在本机保存和发送给所选服务。
 5. 在「分发」设置公开、非公开列出或私人分发，再提交审核。可以选择审核通过后手动发布。

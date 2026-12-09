@@ -1,4 +1,4 @@
-Third-party runtime code included in Eclair Tools
+Third-party runtime code included in ED Tools
 
 jsqr 1.4.0
 Apache License

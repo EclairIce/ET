@@ -1,56 +1,48 @@
-# Eclair Tools
+# ED Tools
 
-Eclair Tools 是一个桌面 Chrome 扩展，用来读外文网页、理解截图文字和快速总结文章。点击网页右侧的 **ET** 圆球就能切换原文和双语。网页翻译服务可以自由选择，摘要和截图翻译可以使用你自己配置的 AI 模型。
+English · [简体中文](README.zh-CN.md)
 
-![在网页上打开中英双语](docs/store-assets/01-bilingual.png)
+ED Tools is a desktop Chrome extension for reading web pages in English and Chinese. Click the orange **ET** button beside an article to put translations under the original paragraphs. You can choose a translation provider or connect your own AI model for translation, screenshot text, and article summaries.
 
-## 安装
+![A page with English paragraphs and Chinese translations in ED Tools](docs/store-assets/01-bilingual.png)
 
-1. 到 [GitHub Releases](https://github.com/Eclair732/ET/releases/latest) 下载 `Eclair-Tools-0.1.0.zip` 并解压。
-2. 打开 Chrome 的 `chrome://extensions`，开启「开发者模式」，点击「加载已解压的扩展程序」。
-3. 选择包含 `manifest.json` 的目录，刷新已打开的普通网页，再点页面右侧的 ET 圆球。需要经常从工具栏使用时，可以把 Eclair Tools 固定到工具栏。
+## Install
 
-适用于桌面 Chrome 138 及以上。Chrome 内部页面和 Chrome 应用商店页面等浏览器受限页面无法加载网页工具。
+1. Download and extract the ZIP from [GitHub Releases](https://github.com/Eclair732/ET/releases/latest).
+2. Open the Extensions page in Chrome at chrome://extensions, turn on **Developer mode**, and select **Load unpacked**.
+3. Choose the folder containing the manifest and refresh any open pages. Use the orange ET button on the page or pin ED Tools to the Chrome toolbar.
 
-## 怎么用
+Requires desktop Chrome 138 or newer. The extension follows Chrome's display language for English and Simplified Chinese. Other languages use English. The interface language does not change the translation direction.
 
-| 要做什么 | 操作 |
+## What you can do
+
+| To do this | Use this |
 | --- | --- |
-| 一键双语 | 单击网页右侧 ET，初始默认使用 Google 旧版翻译。再次点击恢复原文。「设置 → 翻译服务」可以改默认值，工具栏的「本页翻译服务」可临时切换。 |
-| 划词翻译 | 选中文字后用右键菜单，或用「阅读设置」显示的快捷键。 |
-| 截图翻译 | 点击工具栏的「截图翻译」直接框选。从网页 ET 气泡进入时，可直接按 ⌘V 或 Ctrl+V 粘贴，也可选「手动截图」。按 Esc 可取消框选。默认预览后发送，开启即时翻译后，两种图片都会自动发送。 |
-| 文章总结 | 悬停 ET，选择「总结全文」。先检查待发送的正文或选中文字，再发送。摘要支持跳回可核对的原文，并复制成 Markdown。 |
-| 识别或生成二维码 | 在工具栏切到「二维码」，可以粘贴图片、框选识码或生成二维码。支持复制结果、复制图片和下载 PNG。 |
+| Read a page in both languages | Click ET to show translations, then click again to show only the original. Set the default provider, translation direction, and scope in **Reading settings**. |
+| Translate selected text | Highlight text and use the context menu or your selection shortcut. If you have configured a text model, you can ask it to retranslate the selection. |
+| Translate text in an image | Use **Screenshot translation** in the toolbar to select part of the page, or open it from the ET menu and paste an image. Preview the image and prompt before sending, or turn on immediate sending in Settings. |
+| Summarize an article | Hover over ET and select **Summarize article**. Review the source text and prompt. The summary can link back to matching passages and be copied as Markdown. |
+| Work with QR codes | Open the **QR code** tab in the toolbar to scan a pasted or captured image, or create a QR code and download it as PNG. |
 
-网页翻译默认英译中，可在「阅读设置」切换中译英、正文或整页。X 等动态页面的译文会随正文进入阅读区域逐步添加。
+## Translation providers
 
-## 翻译服务和 AI
+- **On device.** Chrome can translate supported language pairs after downloading the required language pack.
+- **Without an API key.** Google legacy translation is the initial page default. Microsoft web translation and MyMemory are also available. Access and rate limits depend on the provider.
+- **With your credentials.** ED Tools supports Microsoft Azure, Google Cloud, and Youdao. You can configure OpenAI, Gemini, DeepSeek, or a compatible endpoint for AI features. Select a model that supports image input to translate screenshots.
 
-- **Chrome 本地翻译**用于支持对应语言包的浏览器，首次可能需要下载。
-- **免密钥选项**包括 Google 旧版翻译、微软网页翻译和 MyMemory。可用性、地区和额度以服务方为准；前两项使用浏览器兼容接口。
-- **有凭据的服务**包括微软 Azure、Google Cloud 和有道智云。配置后可以测试连接，再设为网页默认。
-- **文本和视觉 AI**可分别选择 OpenAI、Gemini、DeepSeek 或自定义兼容服务。填入 API 密钥并获取模型列表，选择符合用途的模型。网页也可以用已配置的文本 AI 翻译。外部服务可能按其规则计费。
+External requests send the text or image needed for the action directly to the chosen provider. ED Tools keeps API keys in the browser session by default. See the [privacy policy](PRIVACY.md) and [report bugs on GitHub](https://github.com/Eclair732/ET/issues).
 
-经典和 Active Theory 两种皮肤可在「设置 → 外观」切换。
+## Build from source
 
-## 数据去向和已知边界
-
-本地翻译和二维码处理在本机进行。使用外部翻译或 AI 服务时，扩展把本次操作所需的文字、裁剪图像或你主动粘贴的图片直接发送给你选择的服务。密钥默认只保存于当前浏览器会话。详见[隐私说明](PRIVACY.md)。
-
-长页快速滚动时可能需要等待译文。页面链接的文字、嵌入内容、动态布局和地区限制会影响翻译覆盖。手动截图只处理用户框选的区域，视觉模型的实际可用性取决于所选服务。
-
-## 从源码构建
-
-```sh
+\`\`\`sh
 npm ci
-npm run check
 npm run build
-```
+\`\`\`
 
-构建后，在扩展管理页面加载 `dist`。运行 `npm run package:chrome` 可生成适用于 Chrome 应用商店上传的 ZIP 和 SHA-256 校验文件。
+Load the \`dist\` directory as an unpacked extension. Run \`npm run package:chrome\` to generate a ZIP and SHA-256 checksum for upload. Run \`npx playwright install chromium\` before the first \`npm test\`.
 
-提交前运行 `npm test`。第一次运行先执行 `npx playwright install chromium`；本仓库可用 `npm run hooks:install` 开启提交钩子。测试范围及接手规则见 [AGENTS.md](AGENTS.md)。
+English and Simplified Chinese strings are in \`static/_locales\`. When you add a message or change its placeholders, update both catalogs. The [Chinese project documentation](docs/首版需求.md) covers product behavior and links to the implementation notes.
 
-- [产品需求](docs/首版需求.md) · [技术实现方案](docs/技术实现方案.md) · [系统架构](docs/系统架构.md)
-- [Chrome 应用商店发布指南](docs/Chrome应用商店上架.md)
-- [反馈问题](https://github.com/Eclair732/ET/issues)
+- [Technical implementation](docs/技术实现方案.md)
+- [System architecture](docs/系统架构.md)
+- [Chrome Web Store submission](docs/Chrome应用商店上架.md)

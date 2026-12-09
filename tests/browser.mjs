@@ -1,5 +1,5 @@
 import { chromium } from 'playwright';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { setTimeout as pause } from 'node:timers/promises';
@@ -14,7 +14,7 @@ export async function until(read, description, timeout = 8000) {
   throw new Error('Timed out: ' + description);
 }
 
-export async function startExtension(t, { viewport = { width: 1060, height: 740 }, args = [], ignoreCertificateErrors = false } = {}) {
+export async function startExtension(t, { viewport = { width: 1060, height: 740 }, args = [], locale = 'zh-CN', ignoreCertificateErrors = false } = {}) {
   const profile = await mkdtemp(join(tmpdir(), 'et-browser-test-'));
   const extensionDirectory = resolve(process.env.ET_EXTENSION_DIR ?? 'dist');
   let context;
@@ -22,11 +22,22 @@ export async function startExtension(t, { viewport = { width: 1060, height: 740 
     if (context) await context.close();
     await rm(profile, { recursive: true, force: true });
   });
-  context = await chromium.launchPersistentContext(profile, {
+  const launch = { env: { ...process.env, LANGUAGE: locale.replaceAll('-', '_') } };
+  if (process.platform === 'darwin') {
+    // macOS gets Chrome's interface language from Cocoa. Drop Playwright's
+    // about:blank argument so headless Chrome accepts the language argument.
+    launch.executablePath = join(profile, 'chromium-launcher');
+    launch.env.ED_TEST_CHROMIUM = chromium.executablePath();
+    launch.env.ED_TEST_LANGUAGE = locale;
+    await writeFile(launch.executablePath, '#!/bin/zsh\nexec "$ED_TEST_CHROMIUM" -AppleLanguages "($ED_TEST_LANGUAGE)" "\${@:#about:blank}"\n', { mode: 0o700 });
+  }
+  context = await chromium.launchPersistentContext(join(profile, 'browser'), {
+    ...launch,
     channel: 'chromium',
     headless: true,
     viewport,
     args: [
+      '--lang=' + locale,
       '--disable-extensions-except=' + extensionDirectory,
       '--load-extension=' + extensionDirectory,
       ...(ignoreCertificateErrors ? ['--ignore-certificate-errors'] : []),
@@ -42,7 +53,7 @@ export async function startExtension(t, { viewport = { width: 1060, height: 740 
   });
   const worker = context.serviceWorkers()[0] ?? await context.waitForEvent('serviceworker');
   const extension = new URL('./', worker.url()).href;
-  return { context, worker, extension, page: context.pages()[0] };
+  return { context, worker, extension, page: context.pages()[0] ?? await context.newPage() };
 }
 
 function treeFind(node, predicate) {

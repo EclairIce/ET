@@ -7,7 +7,7 @@ export interface AiPreset {
 export const aiPresets: readonly AiPreset[] = [
   {
     id: 'openai',
-    name: 'OpenAI（ChatGPT）',
+    name: 'OpenAI (ChatGPT)',
     endpoint: 'https://api.openai.com/v1'
   },
   {

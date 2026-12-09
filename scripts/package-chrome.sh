@@ -13,7 +13,7 @@ scratch="$(mktemp -d)"
 trap 'rm -rf "$scratch"' EXIT
 npm run build -- "$scratch/extension"
 mkdir -p artifacts
-artifact="Eclair-Tools-$version.zip"
+artifact="ED-Tools-$version.zip"
 (
   cd "$scratch/extension"
   zip -q -r "$scratch/$artifact" . -x '*.DS_Store'
