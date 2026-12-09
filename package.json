@@ -6,7 +6,10 @@
   "scripts": {
     "build": "node build.mjs",
     "check": "tsc --noEmit",
-    "package:chrome": "bash scripts/package-chrome.sh"
+    "package:chrome": "bash scripts/package-chrome.sh",
+    "test": "npm run check && npm run build && npm run test:browser",
+    "test:browser": "node --test --test-concurrency=1 tests/*.test.mjs",
+    "hooks:install": "git config --local core.hooksPath scripts/git-hooks"
   },
   "dependencies": {
     "jsqr": "^1.4.0",
@@ -16,6 +19,7 @@
     "@types/chrome": "^0.1.0",
     "@types/qrcode": "^1.5.5",
     "esbuild": "^0.28.0",
+    "playwright": "1.65.2",
     "typescript": "^6.0.0"
   }
 }

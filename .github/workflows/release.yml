@@ -4,10 +4,6 @@ on:
   push:
     tags:
       - 'v*.*.*'
-    branches:
-      - main
-    paths:
-      - '.github/workflows/release.yml'
   workflow_dispatch:
 
 permissions:
@@ -34,14 +30,32 @@ jobs:
           version="$(node -p 'require("./static/manifest.json").version')"
           [[ "$tag" == "v$version" ]]
           printf 'tag=%s\nversion=%s\n' "$tag" "$version" >> "$GITHUB_OUTPUT"
+      - name: Check whether this version is already released
+        id: publication
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ steps.source.outputs.tag }}
+        run: |
+          if gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            printf 'needed=false\n' >> "$GITHUB_OUTPUT"
+          else
+            printf 'needed=true\n' >> "$GITHUB_OUTPUT"
+          fi
       - uses: actions/setup-node@53b83947a5a98c8d113130e565377fae1a50d02f # v6.3.0
+        if: steps.publication.outputs.needed == 'true'
         with:
           node-version: '24'
           cache: npm
-      - run: npm ci
-      - run: npm run check
-      - run: npm run package:chrome
+      - if: steps.publication.outputs.needed == 'true'
+        run: npm ci
+      - if: steps.publication.outputs.needed == 'true'
+        run: npx playwright install --with-deps chromium
+      - if: steps.publication.outputs.needed == 'true'
+        run: npm test
+      - if: steps.publication.outputs.needed == 'true'
+        run: npm run package:chrome
       - name: Publish the release
+        if: steps.publication.outputs.needed == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           RELEASE_TAG: ${{ steps.source.outputs.tag }}

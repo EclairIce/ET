@@ -49,6 +49,8 @@ npm run build
 
 构建后，在扩展管理页面加载 `dist`。运行 `npm run package:chrome` 可生成适用于 Chrome 应用商店上传的 ZIP 和 SHA-256 校验文件。
 
+提交前运行 `npm test`。第一次运行先执行 `npx playwright install chromium`；本仓库可用 `npm run hooks:install` 开启提交钩子。测试范围及接手规则见 [AGENTS.md](AGENTS.md)。
+
 - [产品需求](docs/首版需求.md) · [技术实现方案](docs/技术实现方案.md) · [系统架构](docs/系统架构.md)
 - [Chrome 应用商店发布指南](docs/Chrome应用商店上架.md)
 - [反馈问题](https://github.com/Eclair732/ET/issues)

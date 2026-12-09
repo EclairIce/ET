@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+root="$(git rev-parse --show-toplevel)"
+cd "$root"
+if [[ ! -d node_modules ]]; then
+  printf 'Install dependencies with npm ci before committing.\n' >&2
+  exit 1
+fi
+
+scratch="$(mktemp -d)"
+trap 'rm -rf "$scratch"' EXIT
+git checkout-index --all --prefix="$scratch/"
+ln -s "$root/node_modules" "$scratch/node_modules"
+cd "$scratch"
+npm test
