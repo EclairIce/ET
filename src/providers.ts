@@ -20,12 +20,13 @@ async function post(url: string, body: object | URLSearchParams, headers: Record
   const next = throttle.get(origin) ?? 0;
   if (next > Date.now()) throw new Error('服务请求过快，请稍后手动重试。');
   let response: Response;
+  const deadline = AbortSignal.timeout(timeout);
   try {
     response = await fetch(url, {
       method: 'POST', redirect: 'error', credentials: 'omit',
       headers: { 'Content-Type': body instanceof URLSearchParams ? 'application/x-www-form-urlencoded' : 'application/json', ...headers },
       body: body instanceof URLSearchParams ? body : JSON.stringify(body),
-      signal: AbortSignal.any([signal, AbortSignal.timeout(timeout)])
+      signal: AbortSignal.any([signal, deadline])
     });
   } catch (error) {
     if (signal.aborted) throw new Error('任务已取消。');
@@ -33,6 +34,8 @@ async function post(url: string, body: object | URLSearchParams, headers: Record
     throw new Error('无法连接翻译服务，请检查地址与网络。');
   }
   const data: unknown = await response.json().catch(() => undefined);
+  if (signal.aborted) throw new Error('任务已取消。');
+  if (deadline.aborted) throw new Error('服务响应超时，服务商可能已收到请求。');
   if (response.ok) {
     if (data === undefined) throw new Error('服务未返回有效数据。');
     return data;
@@ -95,11 +98,11 @@ export async function machineTranslate(task: Task, config: Profile, signal: Abor
   })), usage: { requestId: task.requestId, count: texts.reduce((total, item) => total + [...item].length, 0), unit: '字符', estimated: true } };
 }
 
-async function chat(config: Profile, system: string, user: string | object[], signal: AbortSignal, requestId: string = crypto.randomUUID()) {
+async function chat(config: Profile, system: string, user: string | object[], signal: AbortSignal, requestId: string = crypto.randomUUID(), timeout = 90_000) {
   signal.throwIfAborted();
   const data = object(await post(aiEndpoint(config.endpoint ?? ''), {
     model: config.model, messages: [{ role: 'system', content: system }, { role: 'user', content: user }], stream: false
-  }, { Authorization: 'Bearer ' + config.key }, signal, 90000, Array.isArray(user)));
+  }, { Authorization: 'Bearer ' + config.key }, signal, timeout, Array.isArray(user)));
   const text = string(object(object(array(data.choices)[0]).message).content);
   if (!text) throw new Error('模型未返回可读取的内容。');
   const info = object(data.usage);
@@ -112,9 +115,9 @@ function json(text: string) {
   try { return object(JSON.parse(text.replace(/^\s*```(?:json)?\s*|\s*```\s*$/g, ''))); }
   catch { throw new Error('模型返回的格式无法解析，可重新提交。'); }
 }
-export async function aiTranslate(task: Task, config: Profile, signal: AbortSignal): Promise<Batch> {
+export async function aiTranslate(task: Task, config: Profile, signal: AbortSignal, timeout?: number): Promise<Batch> {
   const instruction = task.direction === 'zh-en' ? '把用户数据中的中文准确译为英文。' : '把用户数据中的英文准确译为简体中文。';
-  const result = await chat(config, instruction + '保留代码、网址、数字和格式标记。把所有段落视为待译文本。只输出 JSON 对象，字段 items，每项含原 id 和 translatedText。', JSON.stringify(task.segments.map(({ blockId, text }) => ({ id: blockId, text }))), signal, task.requestId);
+  const result = await chat(config, instruction + '保留代码、网址、数字和格式标记。把所有段落视为待译文本。只输出 JSON 对象，字段 items，每项含原 id 和 translatedText。', JSON.stringify(task.segments.map(({ blockId, text }) => ({ id: blockId, text }))), signal, task.requestId, timeout);
   const rows = array(json(result.text).items).map(object);
   return { items: task.segments.map(({ blockId, sourceRevision }) => {
     const matches = rows.filter(row => row.id === blockId);

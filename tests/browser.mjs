@@ -82,8 +82,40 @@ export async function pageTools(context, page) {
   return {
     cdp, orbPosition,
     cropVisible: async () => Boolean(await findClass('crop')),
+    async clickFloatingTool(label) {
+      await page.mouse.move(5, 5);
+      const { x, y } = await orbPosition();
+      await page.mouse.move(x, y);
+      await until(() => style('menu', 'function () { return !this.inert }'), 'floating tool menu');
+      const menu = await findClass('menu');
+      const { object } = await cdp.send('DOM.resolveNode', { backendNodeId: menu.backendNodeId });
+      const { result } = await cdp.send('Runtime.callFunctionOn', {
+        objectId: object.objectId,
+        functionDeclaration: 'function (label) { return Array.from(this.querySelectorAll("button")).find(button => button.textContent.trim() === label); }',
+        arguments: [{ value: label }]
+      });
+      const { node } = await cdp.send('DOM.describeNode', { objectId: result.objectId });
+      await cdp.send('Runtime.releaseObject', { objectId: result.objectId });
+      await cdp.send('Runtime.releaseObject', { objectId: object.objectId });
+      await until(async () => {
+        const { model } = await cdp.send('DOM.getBoxModel', { backendNodeId: node.backendNodeId });
+        const targetX = (model.content[0] + model.content[4]) / 2, targetY = (model.content[1] + model.content[5]) / 2;
+        if (Math.abs(targetX - x) < 80) return false;
+        await page.mouse.click(targetX, targetY);
+        return true;
+      }, 'floating tool click target');
+    },
     status: () => style('et-current-service', 'function () { return this.textContent }'),
     statusOpacity: () => style('et-current-service', 'function () { return Number(getComputedStyle(this).opacity) }'),
+    selectionNotice: () => style('note', 'function () { return { feedback: this.querySelector(".selection-feedback")?.textContent, copyFeedback: this.querySelectorAll(".selection-feedback")[1]?.textContent, translation: this.querySelector(".selection-result")?.textContent, buttons: [...this.querySelectorAll("button")].filter(button => !button.hidden).map(button => ({ label: button.textContent, disabled: button.disabled })) } }'),
+    async clickNoticeButton(label) {
+      const button = await until(async () => {
+        const note = await findClass('note');
+        return note && treeFind(note, node => node.nodeName === 'BUTTON' && node.children?.some(child => child.nodeValue === label));
+      }, 'notice button ' + label);
+      const { model } = await cdp.send('DOM.getBoxModel', { backendNodeId: button.backendNodeId });
+      await page.mouse.click((model.content[0] + model.content[4]) / 2, (model.content[1] + model.content[5]) / 2);
+    },
     async clickOrb() { const { x, y } = await orbPosition(); await page.mouse.click(x, y); }
   };
 }

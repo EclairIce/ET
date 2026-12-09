@@ -54,6 +54,14 @@ test('X timeline translates the visible and newly loaded posts and then restores
   await translation('below').getByText('译文 below').waitFor();
   await page.locator('#appended').scrollIntoViewIfNeeded();
   await translation('appended').getByText('译文 appended').waitFor();
+  await page.locator('#appended [data-testid="tweetText"]').evaluate(node => {
+    const replacement = node.cloneNode(true);
+    replacement.querySelector('[data-et-translation]')?.remove();
+    node.replaceWith(replacement);
+  });
+  await translation('appended').getByText('译文 appended').waitFor();
+  assert.equal(await translation('appended').count(), 1);
+  assert.equal(requested.filter(source => source === posts.appended).length, 1);
   await page.locator('#appended [data-testid="tweetText"] span').evaluate((node, text) => { node.textContent = text; }, posts.recycled);
   await translation('appended').getByText('译文 recycled').waitFor();
   assert.equal(await translation('appended').count(), 1);
@@ -96,4 +104,70 @@ test('web translation uses the selected direction and ignores a reply after turn
   await until(async () => (await tools.status())?.endsWith('原文'), 'cancelled reading mode');
   await responseSettled;
   assert.equal(await page.locator('[data-et-translation]').count(), 0);
+});
+
+test('one DOM text block keeps three original paragraph slots across provider requests', { timeout: 35000 }, async t => {
+  const { context, page, worker } = await startExtension(t);
+  const first = 'The library opens at nine.';
+  const second = 'Return borrowed books before Friday.';
+  const third = 'The reading room welcomes visitors.';
+  const failed = 'The printer needs more paper.';
+  const zh = '这一段已经是中文。';
+  const expected = new Map([
+    [first, '图书馆九点开门。'],
+    [second, '还书前请注意。\n周五是截止日期。'],
+    [third, '阅览室欢迎访客。'],
+    [failed, '打印机需要加纸。']
+  ]);
+  const requested = [];
+  await worker.evaluate(() => chrome.storage.local.set({ preferences: { engine: 'google-legacy', webDirection: 'en-zh' } }));
+  await context.route('https://translate.googleapis.com/translate_a/single**', async route => {
+    const source = new URL(route.request().url()).searchParams.get('q');
+    requested.push(source);
+    if (source === failed && requested.filter(value => value === source).length === 1) {
+      await route.fulfill({ status: 503 });
+      return;
+    }
+    await route.fulfill({ json: [[[expected.get(source) ?? 'unexpected', source]]] });
+  });
+  await context.route('https://x.com/home', route => route.fulfill({
+    contentType: 'text/html; charset=utf-8',
+    body: '<!doctype html><html lang="en"><main data-testid="primaryColumn">'
+      + '<article data-testid="tweet" id="three"><div data-testid="tweetText" style="white-space:pre-wrap"><span>'
+      + first + '\n\n' + second + '</span><br><br><span>' + third + '</span></div></article>'
+      + post('mixed', first + '<br><br>' + zh + '<br><br>' + third)
+      + '</main>'
+  }));
+  await page.goto('https://x.com/home');
+  const tools = await pageTools(context, page);
+  await until(async () => (await tools.status())?.includes('Google 旧版翻译'), 'paragraph fixture provider');
+  await tools.clickOrb();
+  const translated = page.locator('#three [data-et-translation]');
+  await translated.waitFor();
+  assert.deepEqual((await translated.textContent()).split('\n\n'), [
+    '图书馆九点开门。', '还书前请注意。 周五是截止日期。', '阅览室欢迎访客。'
+  ]);
+  const mixed = page.locator('#mixed [data-et-translation]');
+  await mixed.waitFor();
+  assert.deepEqual((await mixed.textContent()).split('\n\n'), ['图书馆九点开门。', zh, '阅览室欢迎访客。']);
+  assert.deepEqual(requested, [first, second, third, first, third]);
+
+  await tools.clickOrb();
+  await until(async () => await page.locator('[data-et-translation]').count() === 0, 'paragraphs removed');
+  await tools.clickOrb();
+  await translated.waitFor();
+  assert.equal((await translated.textContent()).split('\n\n').length, 3);
+  assert.deepEqual(requested, [first, second, third, first, third]);
+
+  await page.locator('main').evaluate((node, html) => node.insertAdjacentHTML('beforeend', html),
+    post('partial', [first, failed, third].join('<br><br>')));
+  const partial = page.locator('#partial [data-et-translation]');
+  const retry = partial.getByRole('button', { name: '重试此段' });
+  await retry.waitFor();
+  assert.match(await partial.textContent(), /图书馆九点开门。.*阅览室欢迎访客。/s);
+  assert.deepEqual(requested.slice(5), [first, failed, third]);
+  await retry.click();
+  await partial.getByText('打印机需要加纸。', { exact: false }).waitFor();
+  assert.equal(await retry.count(), 0);
+  assert.deepEqual(requested.slice(5), [first, failed, third, failed]);
 });

@@ -22,6 +22,9 @@ let tabId: number | undefined, windowId: number | undefined, tabUrl = '';
 let contextDocument: string | undefined;
 let activeTask: AbortController | undefined;
 let current = 0;
+interface ScreenshotContext { tabId: number; documentId?: string; token: string; }
+let pendingScreenshot: ScreenshotContext | undefined;
+let pastedScreenshot: (ScreenshotContext & { receive: (image: Blob) => Promise<void> }) | undefined;
 let popupTab: 'reading' | 'qr' = 'reading';
 const translations = new Map<string, { controller: AbortController; documentId?: string }>();
 const usage = new Map<string, Usage>();
@@ -52,10 +55,17 @@ chrome.tabs.onUpdated.addListener((id, change) => {
   if (change.url) tabUrl = change.url;
 });
 chrome.tabs.onRemoved.addListener(id => { if (id === tabId) { tabId = undefined; tabUrl = ''; reset(); } });
-window.addEventListener('pagehide', () => { activeTask?.abort(); for (const { controller } of translations.values()) controller.abort(); });
+window.addEventListener('pagehide', () => {
+  cancelPendingScreenshot();
+  stopScreenshotPaste();
+  activeTask?.abort();
+  for (const { controller } of translations.values()) controller.abort();
+});
 
 function show(message: string) { status.textContent = message; }
 function section(title: string) {
+  cancelPendingScreenshot();
+  stopScreenshotPaste();
   activeTask?.abort();
   current++;
   const heading = element('h1', title);
@@ -422,12 +432,104 @@ function articleSummary(article?: Article, promptDraft?: string) {
   }).catch(error => { if (id === current) show(errorText(error)); });
 }
 
-function imageTranslate(image: string) {
+function cancelPendingScreenshot() {
+  const pending = pendingScreenshot;
+  pendingScreenshot = undefined;
+  if (pending) void pageCall(pending.tabId, { action: 'cancelCrop', token: pending.token }, pending.documentId).catch(() => {});
+}
+
+function stopScreenshotPaste() {
+  const target = pastedScreenshot;
+  pastedScreenshot = undefined;
+  if (target) void pageCall(target.tabId, { action: 'stopScreenshotPaste', token: target.token }, target.documentId).catch(() => {});
+}
+
+function startScreenshot() {
+  const target = requireTab(), documentId = contextDocument, token = crypto.randomUUID();
+  const id = section('手动截图');
+  pendingScreenshot = { tabId: target, documentId, token };
+  show('请在网页内框选所需区域，按 Esc 可取消。');
+  workspace.append(row(button('取消截图', () => screenshotSources('已取消截图。'))));
+  void pageCall(target, { action: 'beginCrop', tool: 'screenshot', token }, documentId).catch(error => {
+    if (id === current) screenshotSources(errorText(error));
+  });
+}
+
+function screenshotSources(message = '') {
+  const target = requireTab(), documentId = contextDocument, token = crypto.randomUUID();
+  const id = section('截图翻译');
+  const shortcut = /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘V' : 'Ctrl+V';
+  const zone = element('div', '按 ' + shortcut + ' 粘贴已复制的图片');
+  zone.className = 'card screenshot-paste-area';
+  zone.tabIndex = 0;
+  zone.setAttribute('aria-label', '截图图片粘贴区');
+  const actions = row(button('手动截图', startScreenshot));
+  workspace.append(zone, actions);
+  show(message);
+
+  let received = false;
+  async function receive(image: Blob) {
+    if (id !== current || received) return;
+    received = true;
+    show('正在读取图片…');
+    let bitmap: ImageBitmap | undefined;
+    try {
+      bitmap = await createImageBitmap(image);
+      if (id !== current) return;
+      const canvas = element('canvas');
+      canvas.width = bitmap.width;
+      canvas.height = bitmap.height;
+      canvas.getContext('2d')!.drawImage(bitmap, 0, 0);
+      const data = canvas.toDataURL('image/png');
+      if (!data.startsWith('data:image/png')) throw new Error('无法读取这张图片，请重新复制后粘贴。');
+      imageTranslate(data, 'clipboard');
+    } catch {
+      received = false;
+      if (id === current) show('无法读取这张图片，请重新复制后粘贴。');
+    } finally { bitmap?.close(); }
+  }
+  pastedScreenshot = { tabId: target, documentId, token, receive };
+  zone.focus();
+  void pageCall(target, { action: 'startScreenshotPaste', token }, documentId).catch(() => {});
+
+  if (navigator.clipboard?.read) actions.append(button('读取剪贴板图片', () => void (async () => {
+    try {
+      const items = await navigator.clipboard.read();
+      const item = items.find(value => value.types.some(type => type.startsWith('image/')));
+      const type = item?.types.find(value => value.startsWith('image/'));
+      if (item && type) {
+        await receive(await item.getType(type));
+        return;
+      }
+      if (id === current && !received) show('剪贴板里没有图片，请先复制图片。');
+    } catch {
+      if (id === current && !received) show('可以直接按 ' + shortcut + ' 粘贴。');
+    }
+  })()));
+}
+
+if (!popup) {
+  window.addEventListener('keydown', event => {
+    if (event.key !== 'Escape' || !pendingScreenshot) return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    screenshotSources('已取消截图。');
+  }, true);
+  document.addEventListener('paste', event => {
+    if (!pastedScreenshot) return;
+    const file = Array.from(event.clipboardData?.items ?? []).find(item => item.type.startsWith('image/'))?.getAsFile();
+    if (!file) { show('剪贴板里没有可粘贴的图片。'); return; }
+    event.preventDefault();
+    void pastedScreenshot.receive(file);
+  });
+}
+
+function imageTranslate(image: string, source: 'capture' | 'clipboard' = 'capture') {
   const id = section('截图翻译');
   const preview = element('img');
   preview.className = 'preview ai-crop-preview';
   preview.src = image;
-  preview.alt = '待发送的截图选区';
+  preview.alt = source === 'capture' ? '待发送的截图选区' : '待发送的剪贴板图片';
   const enlarge = button('放大预览', () => {
     const expanded = preview.classList.toggle('expanded');
     enlarge.textContent = expanded ? '缩小预览' : '放大预览';
@@ -444,7 +546,7 @@ function imageTranslate(image: string) {
   const result = element('section');
   let config: Profile | undefined;
   let sending = false;
-  async function run() {
+  async function run(automatic = false) {
     if (!config || sending || id !== current) return;
     const system = prompt.editor.value;
     if (!system.trim()) { show('请填写系统提示词。'); return; }
@@ -453,13 +555,16 @@ function imageTranslate(image: string) {
     activeTask = controller;
     sending = true;
     send.disabled = true; prompt.editor.disabled = true; select.disabled = true;
+    send.textContent = 'AI 翻译中…';
+    send.setAttribute('aria-busy', 'true');
     result.replaceChildren();
-    show('正在翻译选区…');
+    show(automatic ? '正在自动发送图片，等待 AI 返回译文…' : '正在发送图片，等待 AI 返回译文…');
+    let failed = false;
     try {
       const translated = await visionTranslate(image, direction, config, controller.signal, system);
       if (id !== current || controller.signal.aborted) return;
       usage.set(translated.usage.requestId, { ...translated.usage, feature: '截图翻译' });
-      show(translated.blocks.length ? '翻译已完成。' : '图片里没有可读文字，可以重新框选。');
+      show(translated.blocks.length ? '翻译已完成。' : '图片里没有可读文字，可以更换图片。');
       if (!translated.blocks.length) return;
       const target = translated.blocks.map(block => block.translation).join('\n');
       const source = translated.blocks.map(block => block.source).join('\n');
@@ -467,15 +572,18 @@ function imageTranslate(image: string) {
       if (translated.notes.length) result.append(element('h2', '英文语法与词组'), text(translated.notes.join('\n')));
       result.append(row(button('用量', showUsage)));
     } catch (error) {
-      if (id === current && !controller.signal.aborted) show(errorText(error));
+      failed = true;
+      if (id === current && !controller.signal.aborted) show('AI 翻译失败。' + errorText(error));
     } finally {
       sending = false; send.disabled = false; prompt.editor.disabled = false; select.disabled = false;
+      send.textContent = failed ? '重试翻译' : '发送给 AI';
+      send.removeAttribute('aria-busy');
     }
   }
   const send = button('发送给 AI', () => void run());
   send.classList.add('primary'); send.disabled = true;
-  workspace.append(destination, preview, row(enlarge, select), prompt.wrapper, row(send), result);
-  show('确认选区和提示词后再发送。');
+  workspace.append(destination, preview, row(enlarge, select), prompt.wrapper, row(send, button('更换图片', () => screenshotSources())), result);
+  show('正在读取视觉 AI 设置…');
   let edited = false;
   select.onchange = () => { edited = true; };
   prompt.editor.oninput = () => { edited = true; };
@@ -484,7 +592,8 @@ function imageTranslate(image: string) {
     config = value;
     destination.append(reviewDestination(value));
     send.disabled = false;
-    if (preferences.screenshotAuto && !edited) void run();
+    if (preferences.screenshotAuto && !edited) void run(true);
+    else show('确认图片和提示词后再发送。');
   }).catch(error => { if (id === current) show(errorText(error)); });
 }
 
@@ -501,9 +610,28 @@ chrome.runtime.onMessage.addListener((message, sender, reply) => {
   async function run(): Promise<Batch | boolean> {
     await ready;
     if (message.tabId !== tabId) throw new Error('侧栏所属标签已变化。');
+    const payload = message.payload;
+    if (payload.action === 'pasteScreenshot') {
+      const target = pastedScreenshot;
+      if (target && target.token === payload.token && (!target.documentId || target.documentId === message.documentId)
+        && typeof payload.image === 'string' && /^data:image\/[\w.+-]+;base64,/.test(payload.image)) {
+        void fetch(payload.image).then(response => response.blob()).then(target.receive).catch(() => {
+          if (pastedScreenshot === target) show('无法读取剪贴板图片，请重新粘贴。');
+        });
+      }
+      return true;
+    }
+    if (payload.action === 'cropCancelled' || payload.action === 'visionImage') {
+      const pending = pendingScreenshot;
+      if (!pending || pending.token !== payload.token || pending.documentId && pending.documentId !== message.documentId) return true;
+      pendingScreenshot = undefined;
+      contextDocument = message.documentId ?? contextDocument;
+      if (payload.action === 'visionImage') imageTranslate(payload.image);
+      else screenshotSources(typeof payload.error === 'string' ? payload.error : '已取消截图。');
+      return true;
+    }
     if (contextDocument && message.documentId && message.documentId !== contextDocument) reset();
     contextDocument = message.documentId ?? contextDocument;
-    const payload = message.payload;
     switch (payload.action) {
       case 'localSetup': setupLocal(payload.startWhenReady === true, isWebDirection(payload.direction) ? payload.direction : undefined); break;
       case 'translationSetup': section('AI 网页翻译'); show('译文会显示在原文下方。保持侧栏打开。'); workspace.append(button('查看用量', showUsage)); break;
@@ -512,7 +640,8 @@ chrome.runtime.onMessage.addListener((message, sender, reply) => {
       case 'generate': generate(); break;
       case 'readTranslation': section('段落译文'); workspace.append(text(payload.reading), copy(payload.reading)); break;
       case 'scanImage': void scan(payload.image).catch(error => show(errorText(error))); break;
-      case 'visionImage': imageTranslate(payload.image); break;
+      case 'screenshotSources': screenshotSources(); break;
+      case 'startScreenshot': startScreenshot(); break;
       case 'translate': {
         const task = payload.task as Task, controller = new AbortController();
         translations.set(task.requestId,{ controller, documentId: message.documentId });

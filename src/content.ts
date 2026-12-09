@@ -5,7 +5,16 @@ import { localStatus } from './local';
 import { Reader, type ReadingPhase } from './reader';
 
 const guard = globalThis as typeof globalThis & { etContent?: boolean };
-if (!guard.etContent) { guard.etContent = true; mount(); }
+const atDocumentStart = document.readyState === 'loading';
+let captureScreenshotPaste: ((event: ClipboardEvent) => void) | undefined;
+if (!guard.etContent) {
+  guard.etContent = true;
+  if (atDocumentStart) {
+    // Register before page scripts so their paste handlers cannot read images meant for ET.
+    window.addEventListener('paste', event => captureScreenshotPaste?.(event), true);
+    document.addEventListener('DOMContentLoaded', mount, { once: true });
+  } else mount();
+}
 
 function mount() {
   const host = element('div');
@@ -40,12 +49,15 @@ function mount() {
 
   let openTimer: ReturnType<typeof setTimeout>, closeTimer: ReturnType<typeof setTimeout>;
   let serviceTimer: ReturnType<typeof setTimeout>;
-  let toast: HTMLElement | undefined, cropView: HTMLElement | undefined, cropToken: string | undefined;
+  let toast: HTMLElement | undefined, cropView: HTMLElement | undefined;
+  let activeCrop: { tool: 'screenshot' | 'scan'; token: string } | undefined;
+  let screenshotPaste: { token: string; target: HTMLElement } | undefined;
   let selectionRun = 0;
   let viewportRevision = 0;
   let selectedRevision = 0;
   let selectedUrl = '';
   let selectionText: string | undefined;
+  let keepSelectionToast: HTMLElement | undefined;
   let imageClick: HTMLImageElement | undefined;
   let preferencesReady = false;
   let settingsRevision = 0;
@@ -88,6 +100,7 @@ function mount() {
     panel.append(button('关闭', () => panel.remove()));
     toast = panel;
     shadow.append(panel);
+    return panel;
   }
 
   const positions = [[-3,-83],[-29,-40],[-29,3],[-3,46]];
@@ -122,14 +135,22 @@ function mount() {
   shadow.addEventListener('focusout', event => {
     if (!stage.contains((event as FocusEvent).relatedTarget as Node | null)) setOpen(false);
   });
-  document.addEventListener('keydown', event => {
+  window.addEventListener('keydown', event => {
     if (event.key !== 'Escape') return;
+    if (activeCrop) {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      cancelCrop(true);
+      return;
+    }
     clearTimeout(serviceTimer); stage.classList.remove('show-service');
-    cropToken = undefined; cropView?.remove(); toast?.remove(); selectionRun++;
+    toast?.remove(); selectionRun++;
     if (!menu.inert) { setOpen(false); if (shadow.activeElement) orb.focus(); }
-  });
+  }, true);
   document.addEventListener('selectionchange', () => {
-    if (selectionText !== undefined && window.getSelection()?.toString().trim() !== selectionText) {
+    const selected = window.getSelection()?.toString().trim();
+    if (!selected && keepSelectionToast?.isConnected && toast === keepSelectionToast) return;
+    if (selectionText !== undefined && selected !== selectionText) {
       selectionRun++; selectionText = undefined; toast?.remove();
     }
   });
@@ -155,8 +176,40 @@ function mount() {
   async function openTool(tool: Tool) {
     try {
       await call({ action: 'tool', tool });
-      if (tool === 'screenshot' || tool === 'scan') await beginCrop(tool);
+      if (tool === 'scan') await beginCrop(tool);
     } catch (error) { notice(errorText(error)); }
+  }
+  function startScreenshotPaste(token: string) {
+    if (!atDocumentStart) return;
+    screenshotPaste?.target.remove();
+    const target = element('div');
+    target.className = 'screenshot-paste-target';
+    target.contentEditable = 'true';
+    target.tabIndex = -1;
+    target.setAttribute('role', 'textbox');
+    target.setAttribute('aria-label', 'ET 截图图片粘贴区');
+    const task = { token, target };
+    screenshotPaste = task;
+    target.addEventListener('beforeinput', event => event.preventDefault());
+    captureScreenshotPaste = event => {
+      if (!event.isTrusted || event.target !== host || shadow.activeElement !== target || screenshotPaste !== task) return;
+      event.stopImmediatePropagation();
+      event.preventDefault();
+      const image = Array.from(event.clipboardData?.files ?? []).find(file => file.type.startsWith('image/'));
+      if (!image) return;
+      const file = new FileReader();
+      file.onload = () => {
+        if (screenshotPaste === task && typeof file.result === 'string') {
+          void call({ action: 'pasteScreenshot', token, image: file.result }).catch(error => {
+            if (screenshotPaste === task) notice(errorText(error));
+          });
+        }
+      };
+      file.onerror = () => { if (screenshotPaste === task) notice('无法读取剪贴板图片，请重新粘贴。'); };
+      file.readAsDataURL(image);
+    };
+    shadow.append(target);
+    if (document.hasFocus()) target.focus({ preventScroll: true });
   }
   function visible(): Viewport {
     const v = window.visualViewport;
@@ -171,23 +224,44 @@ function mount() {
     return location.href.split('#')[0] === selectedUrl && viewportRevision === selectedRevision && viewport.width === now.width && viewport.height === now.height && viewport.x === now.x && viewport.y === now.y && (visualViewport?.scale ?? 1) === 1;
   };
   function paint() { return new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))); }
-  async function beginCrop(tool: 'screenshot' | 'scan') {
-    for (let frame = 0; frame < 4; frame++) {
-      const before = viewportRevision;
-      await paint();
-      if (before === viewportRevision) break;
-    }
-    if ((visualViewport?.scale ?? 1) !== 1) throw new Error('请先恢复页面缩放，再框选截图。');
+  function cancelCrop(notify = false) {
+    const crop = activeCrop;
+    activeCrop = undefined;
     cropView?.remove();
-    const viewport = visible(), token = crypto.randomUUID();
-    await call({ action: 'reserveCrop', token });
-    cropToken = token;
+    cropView = undefined;
+    stage.style.visibility = '';
+    if (notify && crop) void call({ action: 'cancelCrop', ...crop }).catch(() => {});
+  }
+
+  async function beginCrop(tool: 'screenshot' | 'scan', token = crypto.randomUUID()) {
+    cancelCrop();
+    const crop = { tool, token };
+    activeCrop = crop;
+    try {
+      for (let frame = 0; frame < 4; frame++) {
+        const before = viewportRevision;
+        await paint();
+        if (activeCrop !== crop) return;
+        if (before === viewportRevision) break;
+      }
+      if ((visualViewport?.scale ?? 1) !== 1) throw new Error('请先恢复页面缩放，再框选截图。');
+      await call({ action: 'reserveCrop', token });
+    } catch (error) {
+      if (activeCrop !== crop) return;
+      cancelCrop();
+      throw error;
+    }
+    if (activeCrop !== crop) return;
+
+    const viewport = visible();
     selectedRevision = viewportRevision;
     selectedUrl = location.href.split('#')[0];
     const overlay = element('div'), box = element('div');
     overlay.className = 'crop'; box.className = 'rectangle';
+    overlay.tabIndex = -1;
     overlay.append(element('span', '拖动框选 · Esc 取消'), box);
     shadow.append(overlay); cropView = overlay;
+    overlay.focus({ preventScroll: true });
     let origin: { x: number; y: number } | undefined;
     const clamp = (x: number, limit: number) => Math.max(0, Math.min(x, limit));
     const area = (event: PointerEvent) => {
@@ -208,40 +282,127 @@ function mount() {
       const rectangle = area(event);
       Object.assign(box.style, { display: 'block', left: rectangle.left + 'px', top: rectangle.top + 'px', width: rectangle.width + 'px', height: rectangle.height + 'px' });
     };
-    overlay.onpointercancel = () => { cropToken = undefined; overlay.remove(); };
+    overlay.onpointercancel = () => { if (activeCrop === crop) cancelCrop(true); };
     overlay.onpointerup = async event => {
-      if (!origin) return;
-      const crop: Crop = { ...area(event), viewport, token };
-      if (crop.width < 4 || crop.height < 4) { origin = undefined; box.style.display = 'none'; return; }
+      if (!origin || activeCrop !== crop) return;
+      const selection: Crop = { ...area(event), viewport, token };
+      if (selection.width < 4 || selection.height < 4) { origin = undefined; box.style.display = 'none'; return; }
       overlay.remove();
       toast?.remove();
       stage.style.visibility = 'hidden';
       try {
         await paint();
-        if (!stable(viewport) || cropToken !== token) throw new Error('页面位置已变化，请重新框选。');
-        await call({ action: 'crop', tool, crop });
-      } catch (error) { notice(errorText(error)); }
-      finally {
-        if (cropToken === token) cropToken = undefined;
-        stage.style.visibility = '';
+        if (activeCrop !== crop) return;
+        if (!stable(viewport)) throw new Error('页面位置已变化，请重新框选。');
+        await call({ action: 'crop', tool, crop: selection });
+      } catch (error) {
+        if (activeCrop === crop) {
+          if (tool === 'screenshot') void call({ action: 'cancelCrop', ...crop, error: errorText(error) }).catch(() => {});
+          notice(errorText(error));
+        }
+      } finally {
+        if (activeCrop === crop) cancelCrop();
       }
     };
   }
-  async function translateSelection(hint?: string, engine = reader.engine) {
+
+  async function copySelectionText(value: string, panel: HTMLElement) {
+    if (navigator.clipboard?.writeText) {
+      try { await navigator.clipboard.writeText(value); return; }
+      catch { /* Try copying within the current page on browsers that reject the Clipboard API. */ }
+    }
+    if (!panel.isConnected) return;
+    const selection = window.getSelection();
+    const ranges = selection ? Array.from({ length: selection.rangeCount }, (_, i) => selection.getRangeAt(i).cloneRange()) : [];
+    const focused = shadow.activeElement;
+    const buffer = element('textarea');
+    buffer.value = value;
+    buffer.readOnly = true;
+    buffer.style.cssText = 'position:fixed;left:-10000px;top:0;opacity:0;';
+    panel.append(buffer);
+    try {
+      buffer.select();
+      if (!document.execCommand('copy')) throw new Error('复制失败，请手动选中译文复制。');
+    } finally {
+      buffer.remove();
+      if (focused instanceof HTMLElement) focused.focus({ preventScroll: true });
+      selection?.removeAllRanges();
+      for (const range of ranges) selection?.addRange(range);
+    }
+  }
+
+  function translateSelection(hint?: string) {
     const selected = window.getSelection();
-    const text = selected?.toString().trim() || hint?.trim();
+    const text = hint?.trim() || selected?.toString().trim() || '';
     if (!text) { notice('请先选中要翻译的文字。'); return; }
     const rect = selected?.rangeCount ? selected.getRangeAt(0).getBoundingClientRect() : undefined;
     const generation = ++selectionRun, id = reader.articleId;
     selectionText = text;
-    const copy = (value: string) => void navigator.clipboard.writeText(value).catch(error => notice(errorText(error)));
-    try {
-      const translated = await reader.select(text, engine);
-      if (generation !== selectionRun || id !== reader.articleId) return;
-      const actions: [string, () => void][] = [['复制译文', () => copy(translated)]];
-      if (reader.prefs.configured.includes('text') && engine !== 'text') actions.push(['用 AI 重译', () => void translateSelection(text, 'text')]);
-      notice(translated, actions, rect);
-    } catch (error) { if (generation === selectionRun) notice(errorText(error), undefined, rect); }
+    keepSelectionToast = undefined;
+    const panel = notice('', [], rect);
+    panel.setAttribute('role', 'group');
+    panel.setAttribute('aria-label', '划词翻译');
+    const result = element('div');
+    result.className = 'selection-result';
+    const feedback = element('div');
+    feedback.className = 'selection-feedback';
+    feedback.setAttribute('role', 'status');
+    const copyFeedback = element('div');
+    copyFeedback.className = 'selection-feedback';
+    copyFeedback.setAttribute('role', 'status');
+    const copy = button('复制译文', () => void (async () => {
+      const translation = result.textContent;
+      copyFeedback.textContent = '';
+      copy.disabled = true;
+      try {
+        await copySelectionText(translation, panel);
+        if (isCurrent() && result.textContent === translation) copyFeedback.textContent = '已复制译文。';
+      } catch (error) {
+        if (isCurrent() && result.textContent === translation) copyFeedback.textContent = errorText(error);
+      } finally { copy.disabled = false; }
+    })());
+    copy.hidden = true;
+    const rewrite = button('用 AI 重译', () => {
+      keepSelectionToast = panel;
+      void run('text', true);
+    });
+    rewrite.hidden = true;
+    panel.prepend(result, feedback, copyFeedback, copy, rewrite);
+    panel.addEventListener('mousedown', event => {
+      if (event.target instanceof HTMLButtonElement) event.preventDefault();
+    });
+
+    let busy = false;
+    function isCurrent() {
+      return generation === selectionRun && id === reader.articleId && toast === panel && panel.isConnected;
+    }
+    async function run(engine: Prefs['engine'], rewriting: boolean) {
+      if (busy || !isCurrent()) return;
+      busy = true;
+      rewrite.disabled = true;
+      if (rewriting) {
+        rewrite.textContent = '重译中…';
+        rewrite.setAttribute('aria-busy', 'true');
+      }
+      feedback.textContent = rewriting ? '正在请求 AI 重译…' : '正在翻译…';
+      try {
+        const translated = await reader.select(text, engine);
+        if (!isCurrent()) return;
+        result.textContent = translated;
+        copyFeedback.textContent = '';
+        copy.hidden = false;
+        rewrite.hidden = engine === 'text' || !reader.prefs.configured.includes('text');
+        feedback.textContent = rewriting ? 'AI 重译完成。' : '';
+      } catch (error) {
+        if (isCurrent()) feedback.textContent = (rewriting ? 'AI 重译失败。' : '') + errorText(error);
+      } finally {
+        busy = false;
+        rewrite.disabled = false;
+        rewrite.textContent = '用 AI 重译';
+        rewrite.removeAttribute('aria-busy');
+      }
+    }
+    void run(reader.engine, false);
   }
 
   chrome.runtime.onMessage.addListener((message, sender, respond) => {
@@ -251,8 +412,21 @@ function mount() {
         case 'ping': return true;
         case 'settingsChanged': await refresh(); return true;
         case 'selection': void translateSelection(message.text); return true;
-        case 'captureValid': return cropToken === message.crop.token && stable(message.crop.viewport);
-        case 'beginCrop': await beginCrop(message.tool); return true;
+        case 'captureValid': return activeCrop?.token === message.crop.token && stable(message.crop.viewport);
+        case 'beginCrop': await beginCrop(message.tool, message.token); return true;
+        case 'startScreenshotPaste':
+          if (typeof message.token === 'string') startScreenshotPaste(message.token);
+          return true;
+        case 'stopScreenshotPaste':
+          if (screenshotPaste && screenshotPaste.token === message.token) {
+            screenshotPaste.target.remove();
+            screenshotPaste = undefined;
+            captureScreenshotPaste = undefined;
+          }
+          return true;
+        case 'cancelCrop':
+          if (activeCrop?.token === message.token) cancelCrop();
+          return true;
         case 'localRetry': if (!reader.enabled && reader.engine === 'local') void reader.toggle(true); return true;
         case 'tryGoogle':
           reader.selectEngine('google-legacy');
@@ -295,7 +469,7 @@ function mount() {
           }
           if (message.command === 'hide') { await call({ action: 'hideSite' }); await refresh(); return true; }
           if (message.command === 'selection') { void translateSelection(); return true; }
-          if (message.command === 'screenshot' || message.command === 'scan') { await beginCrop(message.command); return true; }
+          if (message.command === 'scan') { await beginCrop('scan'); return true; }
           if (message.command === 'article') return reader.article();
           if (message.command === 'usage') return reader.usage();
           throw new Error('当前页面工具不可用。');

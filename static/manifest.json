@@ -7,7 +7,7 @@
   "permissions": ["storage", "contextMenus", "sidePanel", "activeTab", "scripting"],
   "host_permissions": ["<all_urls>"],
   "background": { "service_worker": "worker.js" },
-  "content_scripts": [{"matches": ["http://*/*", "https://*/*"], "js": ["content.js"], "run_at": "document_idle"}],
+  "content_scripts": [{"matches": ["http://*/*", "https://*/*"], "js": ["content.js"], "run_at": "document_start"}],
   "web_accessible_resources": [{"resources": ["et.png"], "matches": ["http://*/*", "https://*/*"]}],
   "action": { "default_title": "Eclair Tools", "default_popup": "popup.html", "default_icon": "et.png" },
   "icons": { "128": "et.png" },

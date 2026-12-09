@@ -358,10 +358,10 @@ async function render() {
   delivery.append(element('h2', '发送前确认'));
   const autoScreenshot = input('', '', 'checkbox');
   autoScreenshot.checked = preferences.screenshotAuto;
-  const autoLabel = element('label', '框选截图后立即翻译');
+  const autoLabel = element('label', '取得图片后立即发送给视觉 AI');
   autoLabel.className = 'inline';
   autoLabel.prepend(autoScreenshot);
-  const note = element('p', '关闭时，截图先预览再发送。总结全文和选中文字始终需要确认。');
+  const note = element('p', '适用于手动框选和粘贴图片。关闭时，两种图片都先预览再发送。总结全文和选中文字始终需要确认。');
   note.className = 'muted';
   const screenshotStatus = element('p');
   screenshotStatus.className = 'status';

@@ -1,10 +1,12 @@
 import { accept, reject, call, pageCall, tools, isEngine, isOpenEngine, isWebDirection, type Batch, type Crop, type Task, type Tool } from './contracts';
-import { batchLimits, machineTranslate } from './providers';
+import { aiTranslate, batchLimits, machineTranslate } from './providers';
 import { publicTranslate } from './public-translation';
 import { prefs, profile, restrictStorage, savePrefs } from './store';
 
 const extension = chrome.runtime.getURL('');
 const requests = new Map<string, AbortController>();
+// Keep a selection fetch below the extension worker's 30-second response limit.
+const selectionTimeout = 25_000;
 const activation = new Map<number, number>();
 const closing = new Map<number, number>();
 const reservations = new Map<number, { documentId: string; token: string; activation?: number; navigation?: number }>();
@@ -123,8 +125,7 @@ chrome.runtime.onMessage.addListener((message, sender, reply) => {
   const popupTool = panel && action === 'popupTool' && ['summary','scan','screenshot'].includes(message.tool) && Number.isInteger(message.tabId);
   const popupReading = panel && action === 'popupPage' && message.command === 'toggle' && Number.isInteger(message.tabId)
     && message.enabled === false && (message.engine === 'text' || message.engine === 'local' && message.localReady === false);
-  const opens = page && (action === 'localPanel' || action === 'tool' && selectionTools.has(message.tool)
-    || action === 'translate' && message.task?.engine === 'text' && message.open === true);
+  const opens = page && (action === 'localPanel' || action === 'tool' && selectionTools.has(message.tool));
   const opening = opens || popupTool || popupReading ? chrome.sidePanel.open({ tabId: popupTool || popupReading ? message.tabId : tabId! }).then(() => undefined, () => '请从 ET 圆球或工具栏重新打开侧栏。') : undefined;
   async function run() {
     await storageReady;
@@ -139,7 +140,11 @@ chrome.runtime.onMessage.addListener((message, sender, reply) => {
         const article = await sendOrInject(requestedTab, { action: 'popupCommand', command: 'article' });
         return panelDispatch(requestedTab, { action: 'summary', article });
       }
-      await panelDispatch(requestedTab, { action: 'waitingCrop', tool: message.tool });
+      if (message.tool === 'screenshot') {
+        await sendOrInject(requestedTab, { action: 'ping' });
+        return panelDispatch(requestedTab, { action: 'startScreenshot' });
+      }
+      await panelDispatch(requestedTab, { action: 'waitingCrop', tool: 'scan' });
       return sendOrInject(requestedTab, { action: 'popupCommand', command: message.tool });
     }
     if (action === 'popupPage' && panel) {
@@ -178,12 +183,12 @@ chrome.runtime.onMessage.addListener((message, sender, reply) => {
     if (action === 'translate') {
       const task: Task = message.task;
       checkTask(task);
-      if (task.engine === 'local' || task.engine === 'text') {
-        const openingError = opening && await opening;
-        if (openingError) throw new Error(openingError);
+      const selection = task.segments.length === 1 && task.segments[0].blockId === 'selection';
+      const engine = task.engine;
+      if (engine === 'local' && selection) throw new Error('Chrome 本地划词翻译需要在当前网页执行。');
+      if (engine === 'local' || engine === 'text' && !selection) {
         return panelDispatch<Batch>(tabId!, { action: 'translate', task }, identity);
       }
-      const engine = task.engine;
       const openEngine = isOpenEngine(engine);
       const config = openEngine ? undefined : await profile(engine);
       if (!openEngine && !config) throw new Error('请先在 ET 设置配置该翻译引擎。');
@@ -193,6 +198,7 @@ chrome.runtime.onMessage.addListener((message, sender, reply) => {
       requests.set(id, controller);
       try {
         if (openEngine) return await publicTranslate(engine, task, controller.signal);
+        if (engine === 'text') return await aiTranslate(task, config!, controller.signal, selectionTimeout);
         return await machineTranslate(task, config!, controller.signal);
       }
       finally { requests.delete(id); }
@@ -206,13 +212,25 @@ chrome.runtime.onMessage.addListener((message, sender, reply) => {
       const err = opening && await opening;
       if (err) throw new Error(err);
       const tool = message.tool as Tool;
-      if (tool === 'screenshot' || tool === 'scan') {
+      if (tool === 'screenshot') return panelDispatch(tabId!, { action: 'screenshotSources' }, identity);
+      if (tool === 'scan') {
         await panelDispatch(tabId!, { action: 'waitingCrop', tool }, identity);
         return true;
       }
       const article = tool === 'summary' && !message.setupOnly && !message.reading
         ? await pageCall(tabId!, { action: 'articleSnapshot' }, identity) : undefined;
       return panelDispatch(tabId!, { action: message.setupOnly ? 'translationSetup' : message.reading ? 'readTranslation' : tool, reading: message.reading, article }, identity);
+    }
+    if (action === 'cancelCrop' && typeof message.token === 'string') {
+      const reservation = reservations.get(tabId!);
+      if (reservation?.documentId === identity && reservation.token === message.token) reservations.delete(tabId!);
+      if (message.tool === 'screenshot') {
+        return panelDispatch(tabId!, { action: 'cropCancelled', token: message.token, error: message.error }, identity);
+      }
+      return true;
+    }
+    if (action === 'pasteScreenshot' && typeof message.token === 'string' && typeof message.image === 'string') {
+      return panelDispatch(tabId!, { action, token: message.token, image: message.image }, identity);
     }
     if (action === 'reserveCrop') {
       if (typeof message.token !== 'string' || message.token.length > 80) throw new Error('无效的截图任务。');
@@ -230,7 +248,7 @@ chrome.runtime.onMessage.addListener((message, sender, reply) => {
       const values = [crop.left, crop.top, crop.width, crop.height, crop.viewport.width, crop.viewport.height];
       if (values.some(value => !Number.isFinite(value)) || values[2] <= 0 || values[3] <= 0 || values[4] <= 0 || values[5] <= 0) throw new Error('框选范围无效。');
       const image = await capture(tabId!, sender.tab!.windowId, identity, crop);
-      return panelDispatch(tabId!, { action: message.tool === 'scan' ? 'scanImage' : 'visionImage', image }, identity);
+      return panelDispatch(tabId!, { action: message.tool === 'scan' ? 'scanImage' : 'visionImage', image, token: crop.token }, identity);
     }
     throw new Error('未知工具操作。');
   }

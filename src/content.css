@@ -20,6 +20,9 @@ button:focus-visible { outline: 2px solid #814327; outline-offset: 3px; }
 @keyframes diagonal-sheen { 0% { transform: translate(-42%,-35%); opacity: 0; } 12%,84% { opacity: 1; } 100% { transform: translate(42%,35%); opacity: 0; } }
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{transition:none!important;animation:none!important}}
 .note { position: fixed; z-index: 2147483646; max-width: min(340px,calc(100vw - 24px)); top: 12px; right: 12px; background: #fff8ed; color: #4d290e; border: 1px solid #deb37f; border-radius: 12px; box-shadow: 0 8px 24px #301b1a2e; padding: 12px 14px; white-space: pre-wrap; }
+.selection-result:empty, .selection-feedback:empty { display: none; }
+.selection-feedback { font-size: 12px; color: #75461f; }
+.note button[aria-busy="true"] { cursor: wait; opacity: .72; }
 .note button { margin: 8px 8px 0 0; background: #ffe1bb; border: 1px solid #cb9566; padding: 4px 8px; border-radius: 8px; }
 .crop { position: fixed; inset: 0; z-index: 2147483647; cursor: crosshair; background: #0d09052c; touch-action: none; color: white; }
 .crop span { position: absolute; pointer-events: none; top: 12px; left: 50%; transform: translateX(-50%); background: #34241d; border-radius: 8px; padding: 6px 10px; white-space: nowrap; }
@@ -46,3 +49,6 @@ button:focus-visible { outline: 2px solid #814327; outline-offset: 3px; }
 }
 .stage.open .et-current-service,
 .stage.show-service .et-current-service { opacity: 1; }
+
+.crop:focus { outline: none; }
+.screenshot-paste-target { position: fixed; right: 0; bottom: 0; width: 1px; height: 1px; overflow: hidden; opacity: 0; }

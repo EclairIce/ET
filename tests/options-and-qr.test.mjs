@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import test from 'node:test';
-import { startExtension, until } from './browser.mjs';
+import { pageTools, startExtension, until } from './browser.mjs';
 
 function providerPanel(page, title) {
   return page.locator('details.service-card').filter({ has: page.locator('summary', { hasText: title }) });
@@ -167,4 +167,86 @@ test('the settings page refreshes the Chromium shortcut without being reloaded',
   }), new URL(extension).hostname);
   await page.bringToFront();
   await until(async () => /Y$/.test(await shortcut.textContent()), 'displayed shortcut after returning to the settings page');
+});
+
+
+test('the webpage engine shown in settings is used after reload and popup choices are temporary', { timeout: 35000 }, async t => {
+  const { context, page, extension } = await startExtension(t);
+  const requests = [];
+  const news = 'The library announced new opening hours.';
+  const manual = 'Use the following command to start the application.';
+  const newsUrl = 'https://news.example/story';
+  const docsUrl = 'https://docs.example/install';
+  await context.route(newsUrl, route => route.fulfill({
+    contentType: 'text/html; charset=utf-8',
+    body: '<!doctype html><html lang="en"><main><article><p id="body">' + news + '</p></article>'
+      + '<aside><p>Read more stories from our editors.</p></aside></main></html>'
+  }));
+  await context.route(docsUrl, route => route.fulfill({
+    contentType: 'text/html; charset=utf-8',
+    body: '<!doctype html><html lang="en"><nav><p>Jump to another page.</p></nav><main><p id="body">' + manual
+      + '</p><pre><code>npm run start</code></pre></main></html>'
+  }));
+  await context.route('https://translate.googleapis.com/translate_a/single**', async route => {
+    const query = new URL(route.request().url()).searchParams;
+    requests.push(['google-legacy', query.get('tl'), query.get('q')]);
+    await route.fulfill({ json: [[['谷歌译文。', query.get('q')]]] });
+  });
+  await context.route('https://edge.microsoft.com/translate/translatetext**', async route => {
+    const target = new URL(route.request().url()).searchParams.get('to');
+    const originals = route.request().postDataJSON();
+    for (const original of originals) requests.push(['microsoft-web', target, original]);
+    await route.fulfill({ json: originals.map(() => ({ translations: [{ text: '微软译文。' }] })) });
+  });
+  await context.route('https://api.mymemory.translated.net/get?*', async route => {
+    const query = new URL(route.request().url()).searchParams;
+    requests.push(['mymemory', query.get('langpair'), query.get('q')]);
+    await route.fulfill({ json: { responseStatus: 200, responseData: { translatedText: '临时服务译文。' } } });
+  });
+
+  const settings = await context.newPage();
+  await settings.goto(extension + 'options.html#reading');
+  const selector = settings.getByLabel('默认翻译引擎', { exact: true });
+  assert.equal(await selector.inputValue(), 'google-legacy');
+  await page.goto(newsUrl);
+  const tools = await pageTools(context, page);
+  await until(async () => (await tools.status())?.includes('Google 旧版翻译'), 'initial provider on the page');
+  await tools.clickOrb();
+  const translated = page.locator('#body + [data-et-translation]');
+  await translated.getByText('谷歌译文。').waitFor();
+  assert.deepEqual(requests, [['google-legacy', 'zh-CN', news]]);
+
+  await settings.goto(extension + 'options.html#providers');
+  const microsoft = settings.locator('.public-engine').filter({ has: settings.getByRole('heading', { name: '微软网页翻译', exact: true }) });
+  await microsoft.getByRole('button', { name: '设为网页默认' }).click();
+  await microsoft.getByText('网页默认', { exact: true }).waitFor();
+  await settings.reload();
+  await settings.locator('.engine-overview').getByText('微软网页翻译', { exact: true }).waitFor();
+
+  await page.goto(docsUrl);
+  await until(async () => (await tools.status())?.includes('微软网页翻译'), 'chosen provider for a technical page');
+  await tools.clickOrb();
+  await translated.getByText('微软译文。').waitFor();
+  assert.deepEqual(requests[1], ['microsoft-web', 'zh-Hans', manual]);
+  assert.equal(await page.locator('pre').textContent(), 'npm run start');
+
+  const popup = await context.newPage();
+  await popup.goto(extension + 'popup.html');
+  await page.bringToFront();
+  const popupEngine = popup.getByRole('combobox', { name: '本页翻译服务' });
+  await until(async () => !await popupEngine.isDisabled(), 'popup reads the current page engine');
+  assert.equal(await popupEngine.inputValue(), 'microsoft-web');
+  await popupEngine.selectOption('mymemory');
+  await popup.getByText('本页使用「MyMemory」。').waitFor();
+  await tools.clickOrb();
+  await translated.getByText('临时服务译文。').waitFor();
+
+  await page.reload();
+  await until(async () => (await tools.status())?.includes('微软网页翻译'), 'refresh restores saved default');
+  await tools.clickOrb();
+  await translated.getByText('微软译文。').waitFor();
+  assert.deepEqual(requests, [
+    ['google-legacy', 'zh-CN', news], ['microsoft-web', 'zh-Hans', manual],
+    ['mymemory', 'en|zh-CN', manual], ['microsoft-web', 'zh-Hans', manual]
+  ]);
 });

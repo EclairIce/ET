@@ -1,4 +1,4 @@
-import { call, type Article, type Batch, type Prefs, type Engine, type Segment, type Task, type Usage, errorText, engines, isOpenEngine, languagePair, directionLabels } from './contracts';
+import { call, type Article, type Batch, type Prefs, type Engine, type Segment, type Task, type Translation, type Usage, errorText, engines, isOpenEngine, languagePair, directionLabels } from './contracts';
 import { batchLimits } from './providers';
 import { localStatus, localTranslate } from './local';
 
@@ -13,6 +13,15 @@ const xTweetText = '[data-testid="tweetText"]';
 const xPost = 'article[data-testid="tweet"],article[role="article"]';
 const utf8 = new TextEncoder();
 const clean = (text: string) => text.replace(/\s+/g, ' ').trim();
+const paragraphs = (text: string) => text.split(/\r?\n+/).map(clean).filter(Boolean);
+const withoutMarkers = (text: string) => text.replace(/⟦ET\d+⟧/g, ' ');
+function isSourceText(text: string, direction: Task['direction'], minLatin = 1) {
+  const source = withoutMarkers(text);
+  const latin = (source.match(/[A-Za-z]/g) ?? []).length;
+  const han = (source.match(/\p{Script=Han}/gu) ?? []).length;
+  if (direction === 'zh-en') return han > latin / 2 && !/[\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/u.test(source);
+  return latin >= minLatin && han <= latin / 2;
+}
 
 interface Block {
   node: HTMLElement;
@@ -38,6 +47,7 @@ export class Reader {
   private title = xHost ? '' : this.heading(this.root);
   private blocks = new Map<HTMLElement, Block>();
   private cache = new Map<string, string>();
+  private partialCache = new Map<string, Map<number, string>>();
   private attempts = new Map<string, number>();
   private mapped = new Map<string, { node: HTMLElement; text: string; ordinal: number }>();
   private queue = new Set<Block>();
@@ -112,10 +122,14 @@ export class Reader {
   private read(node: HTMLElement) {
     const markup: HTMLElement[] = [];
     let raw = '', source = '';
+    const breakParagraph = () => { raw += ' '; source += '\n'; };
     function visit(value: Node) {
       if (value.nodeType === Node.TEXT_NODE) {
-        raw += value.textContent;
-        source += value.textContent;
+        const text = value.textContent ?? '';
+        raw += text;
+        const preservesLines = /[\r\n]/.test(text) && value.parentElement
+          && /^(pre|pre-wrap|pre-line|break-spaces)$/.test(getComputedStyle(value.parentElement).whiteSpace);
+        source += preservesLines ? text.replace(/\r\n?/g, '\n') : text.replace(/[\r\n]+/g, ' ');
         return;
       }
       if (!(value instanceof HTMLElement)) return;
@@ -128,11 +142,16 @@ export class Reader {
           return;
         }
         if (value.matches(skip)) return;
+        if (value.tagName === 'BR') { breakParagraph(); return; }
       }
+      const paragraph = value !== node && value.matches('p,div,section,li,blockquote,[role="paragraph"]')
+        && !['inline', 'contents'].includes(getComputedStyle(value).display);
+      if (paragraph) breakParagraph();
       for (const child of value.childNodes) visit(child);
+      if (paragraph) breakParagraph();
     }
     visit(node);
-    return { text: clean(raw), source: clean(source), markup };
+    return { text: clean(raw), source: paragraphs(source).join('\n\n'), markup };
   }
   private isProseBlock(node: HTMLElement, semantic: string) {
     if (node.parentElement?.closest(bodyBlocks) || node.querySelector(semantic + ',button,input,textarea,[role="button"]')) return false;
@@ -172,6 +191,7 @@ export class Reader {
     this.articleId = crypto.randomUUID();
     this.pageEngine = undefined;
     this.cache.clear();
+    this.partialCache.clear();
     this.attempts.clear();
     this.mapped.clear();
     this.entries.clear();
@@ -183,15 +203,12 @@ export class Reader {
     const nodes = this.xTimeline && this.prefs.area !== 'all' ? this.tweetNodes(scope) : this.nodes(scope);
     for (const node of nodes) {
       const { source, text, markup } = this.read(node);
-      const latin = (text.match(/[A-Za-z]/g) ?? []).length;
-      const han = (text.match(/\p{Script=Han}/gu) ?? []).length;
       const previous = this.blocks.get(node);
       const longEnough = this.prefs.area === 'all' ? 1 : 3;
-      const dominantChinese = han > latin / 2 && !/[\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/u.test(text);
       const declared = node.closest('[lang]')?.getAttribute('lang')?.toLowerCase().split(/[-_]/)[0];
-      const sourceMatch = this.prefs.webDirection === 'zh-en' ? dominantChinese : latin >= longEnough && han <= latin / 2;
+      const sourceMatch = paragraphs(source).some(part => isSourceText(part, this.prefs.webDirection, longEnough));
       const otherDeclared = Boolean(declared && declared !== 'en' && declared !== 'zh');
-      if (!sourceMatch || otherDeclared || !source.replace(/⟦ET\d+⟧/g, '').trim()) {
+      if (!sourceMatch || otherDeclared) {
         if (previous) { this.detach(previous); this.blocks.delete(node); this.intersection.unobserve(node); }
         continue;
       }
@@ -261,9 +278,10 @@ export class Reader {
     this.change(true, '正在翻译');
     setTimeout(() => { this.scheduled = false; void this.flush(); }, 35);
   }
-  private async translate(task: Task, controller: AbortController, open = false) {
+  private async translate(task: Task, controller: AbortController) {
     if (task.engine === 'local' && !this.localInPanel && await localStatus(task.direction).catch(() => 'unavailable') === 'available') return localTranslate(task, controller.signal);
-    return call<Batch>({ action: 'translate', task, open });
+    controller.signal.throwIfAborted();
+    return call<Batch>({ action: 'translate', task });
   }
   private anchor() {
     return [...this.blocks.keys()].find(node => {
@@ -271,38 +289,74 @@ export class Reader {
       return box.top >= 0 && box.top < innerHeight;
     });
   }
+  private async translateParagraphBatches(task: Omit<Task, 'requestId' | 'segments'>, parts: Segment[], current: () => boolean) {
+    const { count, bytes } = batchLimits(task.engine);
+    const batches: Segment[][] = [];
+    const translations = new Map<string, Translation>();
+    let batch: Segment[] = [], size = 0;
+    for (const part of parts) {
+      const length = utf8.encode(part.text).length;
+      if (length > bytes) {
+        const { blockId, sourceRevision } = part;
+        translations.set(blockId, { blockId, sourceRevision, error: '该段超过单次翻译长度，请选取部分文字翻译。' });
+        continue;
+      }
+      if (batch.length >= count || size + length > bytes) {
+        batches.push(batch);
+        batch = []; size = 0;
+      }
+      batch.push(part); size += length;
+    }
+    if (batch.length) batches.push(batch);
+
+    for (const segments of batches) {
+      if (!current()) break;
+      const requestId = crypto.randomUUID();
+      const controller = new AbortController();
+      this.requests.set(requestId, controller);
+      try {
+        const result = await this.translate({ ...task, requestId, segments }, controller);
+        if (!current()) break;
+        if (result.usage) this.entries.set(requestId, { ...result.usage, feature: '网页翻译' });
+        for (const item of result.items) translations.set(item.blockId, item);
+      } catch (error) {
+        if (!current()) break;
+        this.entries.set(requestId, { requestId, unit: task.engine === 'text' ? 'token' : '字符', feature: '网页翻译' });
+        for (const segment of segments) {
+          translations.set(segment.blockId, { blockId: segment.blockId, sourceRevision: segment.sourceRevision, error: errorText(error) });
+        }
+      } finally { this.requests.delete(requestId); }
+    }
+    return translations;
+  }
+
   private async flush() {
     if (!this.enabled || this.inFlight) return;
     this.inFlight = true;
     const generation = this.generation, articleId = this.articleId, engine = this.engine;
+    const direction = this.prefs.webDirection;
+    const current = () => this.enabled && this.generation === generation && this.articleId === articleId;
     const { count, bytes } = batchLimits(engine);
     const units = new Map<string, Block[]>();
-    const cached = new Map<Block, string>();
+    const cached = new Map<Block, { translated: string; error?: string }>();
     const entries = [...this.queue].sort((a, b) => Math.max(0, a.node.getBoundingClientRect().top) - Math.max(0, b.node.getBoundingClientRect().top));
     let size = 0;
     for (const block of entries) {
       if (!block.node.isConnected || block.state !== 'ready') { this.queue.delete(block); continue; }
       const key = this.key(block.source), prior = this.cache.get(key), copies = units.get(key);
-      if (prior) { cached.set(block, prior); this.queue.delete(block); continue; }
+      if (prior) { cached.set(block, { translated: prior }); this.queue.delete(block); continue; }
       const length = utf8.encode(block.source).length;
-      if (!copies && length <= bytes && (units.size >= count || size + length > bytes)) continue;
+      if (!copies && units.size > 0 && (units.size >= count || size + length > bytes)) continue;
       this.queue.delete(block);
-      if (length > bytes) {
-        this.attach(block, '', '该段超过单次翻译长度，请选取部分文字翻译。');
-        block.state = 'failed';
-        continue;
-      }
       if (copies) copies.push(block); else { units.set(key, [block]); size += length; }
       block.state = 'pending';
     }
-    const controller = new AbortController(), requestId = crypto.randomUUID();
-    const task: Task = { articleId, generation, requestId, engine, direction: this.prefs.webDirection, segments: [...units.values()].map(([block]) => ({
-      blockId: block.id, sourceRevision: block.revision, text: block.source
-    })) };
-    const display = (results: Map<Block, string>) => {
+    const display = (results: typeof cached) => {
       const anchor = this.anchor(), top = anchor?.getBoundingClientRect().top;
-      for (const [block, translated] of results) {
-        if (this.blocks.get(block.node) === block && this.read(block.node).source === block.source) this.attach(block, translated);
+      for (const [block, { translated, error }] of results) {
+        if (this.blocks.get(block.node) === block && block.node.isConnected && this.read(block.node).source === block.source) {
+          this.attach(block, translated, error);
+        }
       }
       if (anchor?.isConnected && top !== undefined) {
         const delta = anchor.getBoundingClientRect().top - top;
@@ -311,48 +365,58 @@ export class Reader {
     };
     display(cached);
     try {
-      if (!task.segments.length) return;
-      const expected = languagePair(task.direction, 'zh').source;
-      const candidates = [...units.entries()];
-      const accepted = await Promise.all(candidates.map(async ([, [block]]) => {
-        try {
-          const detection = await chrome.i18n.detectLanguage(block.text.slice(0, 1000));
-          const language = detection.languages[0]?.language.toLowerCase().split(/[-_]/)[0];
-          return !detection.isReliable || !language || language === 'und' || language === expected;
-        } catch { return true; }
-      }));
-      if (!this.enabled || this.generation !== generation || this.articleId !== articleId) return;
-      for (const [index, [key, blocks]] of candidates.entries()) {
-        if (accepted[index]) continue;
-        units.delete(key);
-        for (const block of blocks) block.state = 'skipped';
-      }
-      task.segments = task.segments.filter((_, index) => accepted[index]);
-      if (!task.segments.length) return;
-      this.requests.set(requestId, controller);
-      const result = await this.translate(task, controller);
-      if (!this.enabled || this.generation !== generation || this.articleId !== articleId) return;
-      if (result.usage) this.entries.set(result.usage.requestId, { ...result.usage, feature: '网页翻译' });
-      const confirmed = new Map<Block, string>();
-      for (const [key, blocks] of units) {
+      const expected = languagePair(direction, 'zh').source;
+      const plans = await Promise.all([...units].map(async ([key, blocks]) => {
         const first = blocks[0];
-        const row = result.items.find(item => item.blockId === first.id && item.sourceRevision === first.revision);
-        if (row?.translatedText) this.cache.set(key, row.translatedText);
-        for (const block of blocks) {
-          if (this.blocks.get(block.node) !== block || !block.node.isConnected || this.read(block.node).source !== block.source) continue;
-          if (row?.translatedText) confirmed.set(block, row.translatedText);
-          else this.attach(block, '', row?.error ?? '翻译结果缺失。');
+        const partial = this.partialCache.get(key) ?? new Map<number, string>();
+        const parts = await Promise.all(paragraphs(first.source).map(async (text, index) => {
+          let send = isSourceText(text, direction);
+          if (send && !partial.has(index)) {
+            try {
+              const detection = await chrome.i18n.detectLanguage(withoutMarkers(text).slice(0, 1000));
+              const language = detection.languages[0]?.language.toLowerCase().split(/[-_]/)[0];
+              send = !detection.isReliable || !language || language === 'und' || language === expected;
+            } catch { /* Use the script check when language detection is unavailable. */ }
+          }
+          const segment: Segment = { blockId: first.id + ':' + index, sourceRevision: first.revision, text };
+          return { segment, send };
+        }));
+        return { key, blocks, parts, partial };
+      }));
+      if (!current()) return;
+      const outgoing = plans.flatMap(({ parts, partial }) =>
+        parts.filter((part, index) => part.send && !partial.has(index)).map(part => part.segment));
+      const translations = await this.translateParagraphBatches({ articleId, generation, engine, direction }, outgoing, current);
+      if (!current()) return;
+      const confirmed: typeof cached = new Map();
+      for (const { key, blocks, parts, partial } of plans) {
+        if (!parts.some(part => part.send)) {
+          for (const block of blocks) block.state = 'skipped';
+          continue;
         }
+        let error: string | undefined;
+        const aligned = parts.map(({ segment, send }, index) => {
+          if (!send) return segment.text;
+          const previous = partial.get(index);
+          if (previous) return previous;
+          const row = translations.get(segment.blockId);
+          if (row?.sourceRevision === segment.sourceRevision && row.translatedText?.trim()) {
+            const translated = clean(row.translatedText);
+            partial.set(index, translated);
+            return translated;
+          }
+          error ??= row?.error ?? '翻译结果缺失。';
+          return '';
+        });
+        const translated = partial.size ? aligned.join('\n\n') : '';
+        if (!error) {
+          this.cache.set(key, translated);
+          this.partialCache.delete(key);
+        } else if (partial.size) this.partialCache.set(key, partial);
+        for (const block of blocks) confirmed.set(block, { translated, error });
       }
       display(confirmed);
-    } catch (error) {
-      if (this.generation !== generation || !this.enabled) return;
-      this.entries.set(requestId, { requestId, unit: engine === 'text' ? 'token' : '字符', feature: '网页翻译' });
-      for (const blocks of units.values()) for (const block of blocks) {
-        if (this.blocks.get(block.node) === block && this.read(block.node).source === block.source) this.attach(block, '', errorText(error));
-      }
     } finally {
-      this.requests.delete(requestId);
       this.inFlight = false;
       this.updatePhase();
       this.schedule();
@@ -362,19 +426,10 @@ export class Reader {
     block.attachment?.remove();
     const wrapper = document.createElement('span');
     wrapper.dataset.etTranslation = '';
-    wrapper.lang = error ? 'zh-CN' : languagePair(this.prefs.webDirection).target;
+    wrapper.lang = translated ? languagePair(this.prefs.webDirection).target : 'zh-CN';
     wrapper.title = engines[this.engine];
     wrapper.style.cssText = 'display:block;margin:.24em 0 .55em;padding-left:.52em;border-left:2px solid #dc9f67;color:inherit;opacity:.86;white-space:pre-wrap;font-size:.94em;';
-    if (error) {
-      const retry = document.createElement('button');
-      retry.textContent = '重试此段';
-      retry.title = error;
-      retry.onclick = () => { this.reportedFailure = false; this.detach(block); block.state = 'ready'; this.queue.add(block); this.schedule(); };
-      wrapper.append(retry);
-      if (!this.reportedFailure) this.notice('「' + engines[this.engine] + '」翻译失败。' + error);
-      this.reportedFailure = true;
-      block.state = 'failed';
-    } else {
+    if (translated) {
       const markers = translated.split(/⟦\s*ET\s*(\d+)\s*⟧/gi);
       for (let index = 0; index < markers.length; index++) {
         if (index % 2 === 0) { wrapper.append(markers[index]); continue; }
@@ -385,9 +440,26 @@ export class Reader {
           link.href = source.href; link.textContent = source.textContent; wrapper.append(link);
         } else wrapper.append(source.textContent ?? '');
       }
-      block.state = 'done';
       this.translatedAny = true;
     }
+    if (error) {
+      const retry = document.createElement('button');
+      retry.textContent = '重试此段';
+      retry.lang = 'zh-CN';
+      retry.title = error;
+      retry.style.display = 'block';
+      retry.onclick = () => {
+        retry.disabled = true;
+        this.reportedFailure = false;
+        block.state = 'ready';
+        this.queue.add(block);
+        this.schedule();
+      };
+      wrapper.append(retry);
+      if (!this.reportedFailure) this.notice('「' + engines[this.engine] + '」翻译失败。' + error);
+      this.reportedFailure = true;
+      block.state = 'failed';
+    } else block.state = 'done';
     const inside = block.node.matches('td,th,li,dd,dt,summary,figcaption');
     if (inside) block.node.append(wrapper); else block.node.after(wrapper);
     block.attachment = wrapper;
@@ -451,7 +523,16 @@ export class Reader {
     if (utf8.encode(text).length > batchLimits(engine).bytes) throw new Error('所选文字过长，请缩短后再试。');
     const task: Task = { requestId: crypto.randomUUID(), engine, articleId: this.articleId, generation: this.generation,
       segments: [{ blockId: 'selection', sourceRevision: text, text }] };
-    const batch = await this.translate(task, controller, engine === 'text');
+    let batch: Batch;
+    if (engine === 'local') {
+      try {
+        batch = await localTranslate(task, controller.signal);
+      } catch {
+        throw new Error('当前网页的 Chrome 本地划词翻译未就绪。可以在 ET 设置检查语言包，或切换翻译服务。');
+      }
+    } else {
+      batch = await this.translate(task, controller);
+    }
     if (batch.usage) this.entries.set(batch.usage.requestId,{ ...batch.usage, feature: '划词翻译' });
     const first = batch.items[0];
     if (!first?.translatedText) throw new Error(first?.error ?? '没有返回译文。');
