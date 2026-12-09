@@ -2,8 +2,12 @@
 
 ## 未发布 · Unreleased
 
+## 0.1.2 · 2026-12-10
+
 - 在网站上开启网页翻译后，刷新或载入同站的新页面会自动翻译。点 ET 关闭后，后续打开同站页面会显示原文。整页自定义文本 AI 仍由用户手动开启。
 - Page translation remembers your choice for each site. Reload or open another page on that site to resume translation. Turn it off to show the original on future visits. Full-page custom text AI still starts manually.
+
+[GitHub Release v0.1.2](https://github.com/Eclair732/ET/releases/tag/v0.1.2)
 
 ## 0.1.1 · 2026-12-09
 
