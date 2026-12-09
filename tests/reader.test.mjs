@@ -83,6 +83,62 @@ test('X timeline translates the visible and newly loaded posts and then restores
   assert.deepEqual(requested, [...Object.values(posts), posts.first, posts.second]);
 });
 
+test('refresh keeps site translation active while the article loads and its title changes', { timeout: 35000 }, async t => {
+  const { context, page } = await startExtension(t);
+  const url = 'https://reader.example/hours';
+  const source = 'The reading room will reopen to visitors next Monday.';
+  const article = '<main><article><h1 lang="zh">开放时间</h1><p id="hours">' + source + '</p></article></main>';
+  const requested = [];
+  let loading = false;
+  await context.route(url, route => route.fulfill({
+    contentType: 'text/html; charset=utf-8',
+    body: '<!doctype html><html lang="en">' + (loading
+      ? '<title>Loading</title><main id="placeholder"></main>'
+      : '<title>Reading room hours</title>' + article)
+  }));
+  await context.route('https://translate.googleapis.com/translate_a/single**', async route => {
+    const original = new URL(route.request().url()).searchParams.get('q');
+    requested.push(original);
+    await route.fulfill({ json: [[['阅览室下周一重新开放。', original]]] });
+  });
+
+  await page.goto(url);
+  const tools = await pageTools(context, page);
+  const translation = page.locator('#hours + [data-et-translation]');
+  await tools.clickOrb();
+  await translation.getByText('阅览室下周一重新开放。').waitFor();
+  assert.deepEqual(requested, [source]);
+
+  loading = true;
+  await page.reload();
+  await until(async () => (await tools.status())?.endsWith('等待正文'), 'site translation waits for the article');
+  assert.equal(await tools.notice(), undefined, 'automatic translation must not warn while the article is still loading');
+  assert.deepEqual(requested, [source]);
+  const insertArticle = () => page.locator('#placeholder').evaluate((node, html) => {
+    document.title = 'Reading room hours';
+    node.outerHTML = html;
+  }, article);
+  await insertArticle();
+  await translation.getByText('阅览室下周一重新开放。').waitFor();
+  assert.equal(await tools.notice(), undefined);
+  assert.deepEqual(requested, [source, source]);
+
+  await page.reload();
+  await until(async () => (await tools.status())?.endsWith('等待正文'), 'translation resumes on the next refresh');
+  await tools.clickOrb();
+  await until(async () => (await tools.status())?.endsWith('原文'), 'can turn off translation while the page loads');
+  await insertArticle();
+  assert.equal(await translation.count(), 0);
+  assert.deepEqual(requested, [source, source]);
+
+  loading = false;
+  await page.reload();
+  await until(async () => (await tools.status())?.endsWith('原文'), 'turning off during loading persists after refresh');
+  await tools.clickOrb();
+  await translation.getByText('阅览室下周一重新开放。').waitFor();
+  assert.deepEqual(requested, [source, source, source]);
+});
+
 test('web translation uses the selected direction and ignores a reply after turning it off', { timeout: 35000 }, async t => {
   const { context, page, worker } = await startExtension(t);
   await worker.evaluate(() => chrome.storage.local.set({ preferences: { engine: 'microsoft-web', webDirection: 'zh-en' } }));

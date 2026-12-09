@@ -127,6 +127,7 @@ export async function pageTools(context, page) {
     },
     status: () => style('et-current-service', 'function () { return this.textContent }'),
     statusOpacity: () => style('et-current-service', 'function () { return Number(getComputedStyle(this).opacity) }'),
+    notice: () => style('note', 'function () { return this.textContent }'),
     selectionNotice: () => style('note', 'function () { return { feedback: this.querySelector(".selection-feedback")?.textContent, copyFeedback: this.querySelectorAll(".selection-feedback")[1]?.textContent, translation: this.querySelector(".selection-result")?.textContent, buttons: [...this.querySelectorAll("button")].filter(button => !button.hidden).map(button => ({ label: button.textContent, disabled: button.disabled })) } }'),
     async clickNoticeButton(label) {
       const button = await until(async () => {

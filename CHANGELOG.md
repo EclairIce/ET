@@ -2,6 +2,9 @@
 
 ## 未发布 · Unreleased
 
+- 修复开启网页翻译后刷新时误弹「没有找到正文」的问题。正文稍后载入时会继续翻译。
+- Fixed page translation on reload when a site loads its article after the initial page render.
+
 ## 0.1.2 · 2026-12-10
 
 - 在网站上开启网页翻译后，刷新或载入同站的新页面会自动翻译。点 ET 关闭后，后续打开同站页面会显示原文。整页自定义文本 AI 仍由用户手动开启。

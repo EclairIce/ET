@@ -42,6 +42,7 @@ export class Reader {
   generation = 0;
   private pageEngine?: Engine;
   private localInPanel = false;
+  private readingStarted = false;
   private path = location.pathname + location.search;
   private xTimeline = this.isXTimeline();
   private root = this.readingRoot();
@@ -89,7 +90,7 @@ export class Reader {
     else if (this.reportedFailure) this.change(true, this.translatedAny ? 'partiallyTranslated' : 'translationFailed');
     else if (this.translatedAny) this.change(true, 'bilingual');
     else {
-      const waiting = [...this.blocks.values()].some(block => block.state === 'ready');
+      const waiting = !this.blocks.size || [...this.blocks.values()].some(block => block.state === 'ready');
       this.change(true, waiting ? 'waitingForText' : 'noTranslatableText');
     }
   }
@@ -184,20 +185,26 @@ export class Reader {
     const nextRoot = this.readingRoot();
     // A notification count can change X's document title without navigating.
     const title = xHost ? '' : this.heading(nextRoot);
-    const sameArticle = path === this.path && this.title === title;
+    const samePath = path === this.path;
+    const sameArticle = samePath && this.title === title;
     this.root = nextRoot;
     this.path = path;
     this.title = title;
     if (sameArticle) return false;
     this.articleId = crypto.randomUUID();
-    this.pageEngine = undefined;
     this.cache.clear();
     this.partialCache.clear();
     this.attempts.clear();
     this.mapped.clear();
     this.entries.clear();
-    this.close();
-    this.blocks.clear();
+    if (!samePath || !this.enabled) {
+      this.pageEngine = undefined;
+      this.close();
+    } else if (this.readingStarted) {
+      // Sites may replace a loading shell and its heading after translation has started.
+      this.clearReading();
+      this.scanReading();
+    }
     return true;
   }
   private scan(scope: HTMLElement) {
@@ -223,6 +230,10 @@ export class Reader {
     }
     this.schedule();
   }
+  private scanReading() {
+    this.scan(this.prefs.area === 'all' ? document.body : this.root);
+    this.updatePhase();
+  }
   private nearby(node: HTMLElement) {
     const rect = node.getBoundingClientRect();
     return rect.bottom >= -400 && rect.top <= innerHeight + 400;
@@ -234,7 +245,7 @@ export class Reader {
   }
   private observe(changes: MutationRecord[]) {
     const previousRoot = this.root, wasTimeline = this.xTimeline;
-    if (this.checkArticle() || !this.enabled) return;
+    if (this.checkArticle() || !this.readingStarted) return;
     const touched = new Set<HTMLElement>();
     const wholePage = this.prefs.area === 'all';
     const tweetScope = this.xTimeline && !wholePage;
@@ -465,13 +476,10 @@ export class Reader {
     if (inside) block.node.append(wrapper); else block.node.after(wrapper);
     block.attachment = wrapper;
   }
-  close() {
+  private clearReading() {
     this.generation++;
-    this.enabled = false;
-    this.localInPanel = false;
     this.translatedAny = false;
     this.reportedFailure = false;
-    this.change(false, 'original');
     for (const [requestId, controller] of this.requests) {
       controller.abort();
       void call({ action: 'cancel', requestId }).catch(() => {});
@@ -480,6 +488,13 @@ export class Reader {
     this.intersection.disconnect();
     for (const block of this.blocks.values()) this.detach(block);
     this.blocks.clear();
+  }
+  close() {
+    this.enabled = false;
+    this.readingStarted = false;
+    this.localInPanel = false;
+    this.clearReading();
+    this.change(false, 'original');
   }
   async toggle(panelReady = false) {
     this.checkArticle();
@@ -527,9 +542,9 @@ export class Reader {
       return;
     }
     if (this.enabled && generation === this.generation) {
-      this.scan(this.prefs.area === 'all' ? document.body : this.root);
-      this.updatePhase();
-      if (!this.blocks.size) this.notice(t('noArticleForDirection', engines[engine], directionLabels[this.prefs.webDirection]));
+      this.readingStarted = true;
+      this.scanReading();
+      if (!restoring && !this.blocks.size) this.notice(t('noArticleForDirection', engines[engine], directionLabels[this.prefs.webDirection]));
     }
   }
   async select(text: string, engine = this.engine) {
