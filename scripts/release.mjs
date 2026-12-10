@@ -6,7 +6,7 @@ import { join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
-const repo = 'Eclair732/ET';
+const repo = 'EclairIce/ET';
 const github = 'https://github.com/' + repo;
 const api = 'https://api.github.com/repos/' + repo;
 const manifestPath = join(root, 'static/manifest.json');

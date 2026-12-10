@@ -8,7 +8,7 @@ ED Tools 是一个桌面 Chrome 扩展，用来读外文网页、理解截图文
 
 ## 安装
 
-1. 到 [GitHub Releases](https://github.com/Eclair732/ET/releases/latest) 下载对应版本的 ZIP 并解压。
+1. 到 [GitHub Releases](https://github.com/EclairIce/ET/releases/latest) 下载对应版本的 ZIP 并解压。
 2. 打开 Chrome 的 `chrome://extensions`，开启「开发者模式」，点击「加载已解压的扩展程序」。
 3. 选择包含 `manifest.json` 的目录，刷新已打开的普通网页，再点页面右侧的 ET 圆球。需要经常从工具栏使用时，可以把 ED Tools 固定到工具栏。
 
@@ -56,4 +56,4 @@ npm run build
 - [产品需求](docs/首版需求.md) · [技术实现方案](docs/技术实现方案.md) · [系统架构](docs/系统架构.md)
 - [版本更新记录](CHANGELOG.md) · [版本发布命令](docs/版本发布.md)
 - [Chrome 应用商店发布指南](docs/Chrome应用商店上架.md)
-- [反馈问题](https://github.com/Eclair732/ET/issues)
+- [反馈问题](https://github.com/EclairIce/ET/issues)

@@ -2,6 +2,13 @@
 
 ## 未发布 · Unreleased
 
+## 0.1.5 · 2026-12-11
+
+- 修复 X 长文只翻译帖子导语的问题。点击 ET 后，文章标题、正文段落、列表和图注会随阅读进度显示译文。
+- Fixed X Articles translating only the introductory post. ET now translates article titles, paragraphs, lists, and captions as you scroll.
+
+[GitHub Release v0.1.5](https://github.com/EclairIce/ET/releases/tag/v0.1.5)
+
 ## 0.1.4 · 2026-12-10
 
 - 修复开启网页翻译后刷新时误弹「没有找到正文」的问题。正文稍后载入时会继续翻译。

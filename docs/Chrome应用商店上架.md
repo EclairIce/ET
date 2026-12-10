@@ -6,14 +6,14 @@
 
 | 后台字段 | 可使用的材料 |
 | --- | --- |
-| 扩展 ZIP | [GitHub Releases](https://github.com/Eclair732/ET/releases/latest) 的当前版本 ZIP，或运行 `npm run package:chrome` 生成商店上传包。ZIP 根目录包含 `manifest.json`。 |
+| 扩展 ZIP | [GitHub Releases](https://github.com/EclairIce/ET/releases/latest) 的当前版本 ZIP，或运行 `npm run package:chrome` 生成商店上传包。ZIP 根目录包含 `manifest.json`。 |
 | 商品名称 | ED Tools |
 | 分类和语言 | 选择「效率 → 工具」，以英文为默认商店语言。扩展包还包含简体中文资源。 |
 | 宣传短说明 | Read pages in Chinese and English, translate screenshots, summarize articles, and scan or create QR codes. |
 | 商店图标 | [128 × 128 ET 图标](../static/et.png) |
 | 商店截图 | [网页双语](store-assets/01-bilingual.png)、[服务设置](store-assets/02-settings.png)，均为 1280 × 800 的实际界面截图。 |
-| 隐私政策 | [公开隐私说明](https://github.com/Eclair732/ET/blob/main/PRIVACY.md) |
-| 项目主页和支持 | [项目主页](https://github.com/Eclair732/ET) · [问题反馈](https://github.com/Eclair732/ET/issues) |
+| 隐私政策 | [公开隐私说明](https://github.com/EclairIce/ET/blob/main/PRIVACY.md) |
+| 项目主页和支持 | [项目主页](https://github.com/EclairIce/ET) · [问题反馈](https://github.com/EclairIce/ET/issues) |
 
 [官方详情页材料要求](https://developer.chrome.com/docs/webstore/cws-dashboard-listing)
 

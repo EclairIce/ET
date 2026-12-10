@@ -129,6 +129,83 @@ test('X profile and post detail translate article text without legacy test IDs',
   assert.equal(await translation.count(), 0);
 });
 
+test('X Articles translate the title and individual reading blocks alongside the post', { timeout: 35000 }, async t => {
+  const { context, page } = await startExtension(t);
+  const url = 'https://x.com/ReadingRoom/status/102';
+  const title = 'A guide to the reading room';
+  const heading = 'Weekend opening hours';
+  const bullet = 'Please bring your library card.';
+  const caption = 'The entrance to the library.';
+  const updated = 'The room now opens earlier on weekends.';
+  const requested = [];
+  await context.route('https://translate.googleapis.com/translate_a/single**', async route => {
+    const source = new URL(route.request().url()).searchParams.get('q');
+    requested.push(source);
+    await route.fulfill({ json: [[['译文 ' + source, source]]] });
+  });
+  await context.route(url, route => route.fulfill({
+    contentType: 'text/html; charset=utf-8',
+    body: '<!doctype html><html lang="zh"><main><ul><li><article>'
+      + '<div lang="en" style="white-space:pre-wrap">' + posts.first + '</div>'
+      + '<h1 data-article-part="title">' + title + '</h1><div data-article-part="byline">Four minute read</div>'
+      + '<div data-article-part="body"><div data-article-body-html><h3>' + heading + '</h3>'
+      + '<p><span id="source">' + posts.second + '</span></p><ul><li>' + bullet + '</li></ul>'
+      + '<p>这段已经是中文。</p><pre><code>Example code</code></pre></div>'
+      + '<div style="height:1600px"></div><figure><figcaption>' + caption + '</figcaption></figure></div>'
+      + '<button>Share article</button></article></li></ul></main>'
+      + '<aside><h2 data-article-part="title">Suggested reading</h2></aside>'
+  }));
+  await page.goto(url);
+  const tools = await pageTools(context, page);
+  await tools.clickOrb();
+  const translations = page.locator('[data-et-translation]');
+  const translated = text => translations.filter({ hasText: '译文 ' + text });
+  await page.locator('h1 + [data-et-translation]').waitFor();
+  await page.locator('h3 + [data-et-translation]').waitFor();
+  await page.locator('p + [data-et-translation]').waitFor();
+  await page.locator('[data-article-body-html] li > [data-et-translation]').waitFor();
+  assert.deepEqual(requested.toSorted(), [posts.first, title, heading, posts.second, bullet].sort());
+
+  await page.locator('#source').evaluate((node, text) => { node.firstChild.data = text; }, updated);
+  await translated(updated).waitFor();
+  assert.equal(await translated(posts.second).count(), 0);
+  await page.locator('figcaption').scrollIntoViewIfNeeded();
+  await translated(caption).waitFor();
+  await page.locator('figure').evaluate((figure, text) => {
+    figure.insertAdjacentHTML('afterend', '<div data-article-body-html><p>' + text + '</p></div>');
+  }, posts.appended);
+  await translated(posts.appended).waitFor();
+  assert.deepEqual(requested.slice(5), [updated, caption, posts.appended]);
+  await tools.clickOrb();
+  await until(async () => await translations.count() === 0, 'X article restored to original');
+  assert.equal(await page.locator('#source').textContent(), updated);
+});
+
+test('standalone X Articles in the Draft.js read view translate each block once', { timeout: 20000 }, async t => {
+  const { context, page } = await startExtension(t);
+  const url = 'https://x.com/i/article/103';
+  const requested = [];
+  await context.route('https://translate.googleapis.com/translate_a/single**', async route => {
+    const source = new URL(route.request().url()).searchParams.get('q');
+    requested.push(source);
+    await route.fulfill({ json: [[['译文 ' + source, source]]] });
+  });
+  await context.route(url, route => route.fulfill({
+    contentType: 'text/html; charset=utf-8',
+    body: '<!doctype html><main><div data-testid="primaryColumn"><div>Follow this author</div>'
+      + '<article data-testid="twitterArticleReadView"><div data-testid="twitter-article-title">' + posts.first + '</div>'
+      + '<div data-testid="longformRichTextComponent"><blockquote data-block="true"><div data-block="true">'
+      + '<span>' + posts.second + '</span></div></blockquote></div></article></div></main>'
+  }));
+  await page.goto(url);
+  const tools = await pageTools(context, page);
+  await tools.clickOrb();
+  await page.locator('[data-testid="twitter-article-title"] + [data-et-translation]').waitFor();
+  await page.locator('blockquote > div + [data-et-translation]').waitFor();
+  assert.equal(await page.locator('[data-et-translation]').count(), 2);
+  assert.deepEqual(requested.toSorted(), [posts.first, posts.second].sort());
+});
+
 test('X keeps site translation on across Home and Notifications in the same document', { timeout: 35000 }, async t => {
   const { context, page } = await startExtension(t);
   const requested = [];

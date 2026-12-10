@@ -8,7 +8,7 @@ ED Tools is a desktop Chrome extension for reading web pages in English and Chin
 
 ## Install
 
-1. Download and extract the ZIP from [GitHub Releases](https://github.com/Eclair732/ET/releases/latest).
+1. Download and extract the ZIP from [GitHub Releases](https://github.com/EclairIce/ET/releases/latest).
 2. Open the Extensions page in Chrome at chrome://extensions, turn on **Developer mode**, and select **Load unpacked**.
 3. Choose the folder containing the manifest and refresh any open pages. Use the orange ET button on the page or pin ED Tools to the Chrome toolbar.
 
@@ -30,7 +30,7 @@ Requires desktop Chrome 138 or newer. The extension follows Chrome's display lan
 - **Without an API key.** Google legacy translation is the initial page default. Microsoft web translation and MyMemory are also available. Access and rate limits depend on the provider.
 - **With your credentials.** ED Tools supports Microsoft Azure, Google Cloud, and Youdao. You can configure OpenAI, Gemini, DeepSeek, or a compatible endpoint for AI features. Select a model that supports image input to translate screenshots.
 
-External requests send the text or image needed for the action directly to the chosen provider. ED Tools keeps API keys in the browser session by default. See the [privacy policy](PRIVACY.md) and [report bugs on GitHub](https://github.com/Eclair732/ET/issues).
+External requests send the text or image needed for the action directly to the chosen provider. ED Tools keeps API keys in the browser session by default. See the [privacy policy](PRIVACY.md) and [report bugs on GitHub](https://github.com/EclairIce/ET/issues).
 
 ## Build from source
 
