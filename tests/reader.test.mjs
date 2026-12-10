@@ -129,6 +129,58 @@ test('X profile and post detail translate article text without legacy test IDs',
   assert.equal(await translation.count(), 0);
 });
 
+test('X keeps site translation on across Home and Notifications in the same document', { timeout: 35000 }, async t => {
+  const { context, page } = await startExtension(t);
+  const requested = [];
+  const home = '<section data-testid="primaryColumn">' + post('home-post', posts.first) + '</section>';
+  const notifications = '<section><h1>通知</h1><p>暂无新通知。</p></section>';
+  await context.route('https://x.com/home', route => route.fulfill({
+    contentType: 'text/html; charset=utf-8',
+    body: '<!doctype html><html lang="zh"><nav><a href="/home">主页</a><a href="/notifications">通知</a></nav>'
+      + '<main>' + home + '</main><script>'
+      + 'const content = ' + JSON.stringify({ '/home': home, '/notifications': notifications }) + ';'
+      + 'window.renderRoute = () => { document.querySelector("main").innerHTML = content[location.pathname]; };'
+      + 'document.querySelector("nav").onclick = event => { const link = event.target.closest("a");'
+      + 'if (!link) return; event.preventDefault(); history.pushState({}, "", link.href);'
+      + 'if (location.pathname === "/home") renderRoute(); };'
+      + 'addEventListener("popstate", renderRoute);</script>'
+  }));
+  await context.route('https://translate.googleapis.com/translate_a/single**', async route => {
+    const source = new URL(route.request().url()).searchParams.get('q');
+    requested.push(source);
+    await route.fulfill({ json: [[['图书馆九点开门。', source]]] });
+  });
+
+  await page.goto('https://x.com/home');
+  const tools = await pageTools(context, page);
+  const translation = page.locator('#home-post [data-et-translation]');
+  const goToNotifications = () => page.getByRole('link', { name: '通知' }).click();
+  await tools.clickOrb();
+  await translation.getByText('图书馆九点开门。').waitFor();
+
+  await goToNotifications();
+  await until(async () => (await tools.status())?.endsWith('等待正文'), 'translation stays on as Notifications loads', 3000);
+  assert.equal(await translation.count(), 0);
+  await page.evaluate(() => window.renderRoute());
+  await page.getByRole('heading', { name: '通知' }).waitFor();
+  assert.deepEqual(requested, [posts.first]);
+
+  await page.goBack();
+  await translation.getByText('图书馆九点开门。').waitFor();
+  assert.deepEqual(requested, [posts.first, posts.first]);
+
+  await goToNotifications();
+  await page.evaluate(() => window.renderRoute());
+  await tools.clickOrb();
+  await until(async () => (await tools.status())?.endsWith('原文'), 'explicitly turned off on Notifications');
+  await page.getByRole('link', { name: '主页' }).click();
+  await page.locator('#home-post').waitFor();
+  await page.reload();
+  await until(async () => (await tools.status())?.endsWith('原文'), 'turning off on Notifications is remembered');
+  assert.equal(await translation.count(), 0);
+  assert.deepEqual(requested, [posts.first, posts.first]);
+});
+
 test('refresh keeps site translation active while the article loads and its title changes', { timeout: 35000 }, async t => {
   const { context, page } = await startExtension(t);
   const url = 'https://reader.example/hours';

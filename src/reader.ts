@@ -48,6 +48,7 @@ export class Reader {
   private root = this.readingRoot();
   private title = xHost ? '' : this.heading(this.root);
   private blocks = new Map<HTMLElement, Block>();
+  private previousRouteBlocks = new WeakMap<HTMLElement, { path: string; source: string }>();
   private cache = new Map<string, string>();
   private partialCache = new Map<string, Map<number, string>>();
   private attempts = new Map<string, number>();
@@ -184,12 +185,13 @@ export class Reader {
     return clean(root.querySelector('h1')?.textContent ?? document.title);
   }
   private checkArticle() {
+    const previousPath = this.path;
     const path = location.pathname + location.search;
     this.xTimeline = this.isXTimeline();
     const nextRoot = this.readingRoot();
     // A notification count can change X's document title without navigating.
     const title = xHost ? '' : this.heading(nextRoot);
-    const samePath = path === this.path;
+    const samePath = path === previousPath;
     const sameArticle = samePath && this.title === title;
     this.root = nextRoot;
     this.path = path;
@@ -201,11 +203,14 @@ export class Reader {
     this.attempts.clear();
     this.mapped.clear();
     this.entries.clear();
-    if (!samePath || !this.enabled) {
+    if (!this.enabled || !samePath && !isSiteTranslationEngine(this.engine)) {
       this.pageEngine = undefined;
       this.close();
     } else if (this.readingStarted) {
-      // Sites may replace a loading shell and its heading after translation has started.
+      if (!samePath) {
+        // A single-page site can update the URL before replacing its old content.
+        for (const { node, source } of this.blocks.values()) this.previousRouteBlocks.set(node, { path: previousPath, source });
+      }
       this.clearReading();
       this.scanReading();
     }
@@ -215,6 +220,9 @@ export class Reader {
     const nodes = this.xTimeline && this.prefs.area !== 'all' ? this.tweetNodes(scope) : this.nodes(scope);
     for (const node of nodes) {
       const { source, text, markup } = this.read(node);
+      const previousRoute = this.previousRouteBlocks.get(node);
+      if (previousRoute && previousRoute.path !== this.path && previousRoute.source === source) continue;
+      this.previousRouteBlocks.delete(node);
       const previous = this.blocks.get(node);
       const longEnough = this.prefs.area === 'all' ? 1 : 3;
       const declared = node.closest('[lang]')?.getAttribute('lang')?.toLowerCase().split(/[-_]/)[0];
@@ -497,6 +505,7 @@ export class Reader {
     this.enabled = false;
     this.readingStarted = false;
     this.localInPanel = false;
+    this.previousRouteBlocks = new WeakMap();
     this.clearReading();
     this.change(false, 'original');
   }
