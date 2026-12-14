@@ -4,15 +4,21 @@
 
 ED Tools 是一个桌面 Chrome 扩展，用来读外文网页、理解截图文字和快速总结文章。点击网页右侧的 **ET** 圆球就能切换原文和双语。网页翻译服务可以自由选择，摘要和截图翻译可以使用你自己配置的 AI 模型。
 
-![在网页上打开中英双语](docs/store-assets/01-bilingual.png)
-
 ## 安装
 
-1. 到 [GitHub Releases](https://github.com/EclairIce/ET/releases/latest) 下载对应版本的 ZIP 并解压。
-2. 打开 Chrome 的 `chrome://extensions`，开启「开发者模式」，点击「加载已解压的扩展程序」。
-3. 选择包含 `manifest.json` 的目录，刷新已打开的普通网页，再点页面右侧的 ET 圆球。需要经常从工具栏使用时，可以把 ED Tools 固定到工具栏。
+**[从 Chrome 应用商店安装 ED Tools](https://chromewebstore.google.com/detail/ed-tools/kgomoofaeoehbobmkijpkafnfhpgpndc)** · 适用于桌面版 Chrome 138 及以上版本。
 
-适用于桌面 Chrome 138 及以上。扩展按 Chrome 的界面语言显示英文或简体中文，其他语言默认显示英文。界面语言不改变翻译方向。Chrome 内部页面和 Chrome 应用商店页面等浏览器受限页面无法加载网页工具。
+在商店页面点击「添加至 Chrome」并确认安装。打开或刷新一篇文章，点击页面右侧的橙色 **ET** 圆球即可开启双语。Chrome 内部页面和应用商店页面不会显示圆球。
+
+扩展界面跟随 Chrome 的显示语言，支持英文和简体中文，其他语言默认显示英文。翻译方向可单独设置。
+
+![在网页上打开中英双语](docs/store-assets/01-bilingual.png)
+
+### 从 GitHub 手动安装
+
+1. 到 [GitHub Releases](https://github.com/EclairIce/ET/releases/latest) 下载 ED Tools 的 ZIP 安装包并解压。
+2. 打开 `chrome://extensions`，开启「开发者模式」，点击「加载已解压的扩展程序」。
+3. 选择包含 `manifest.json` 的目录，然后刷新已打开的文章页面。
 
 ## 怎么用
 
@@ -37,7 +43,7 @@ ED Tools 是一个桌面 Chrome 扩展，用来读外文网页、理解截图文
 
 ## 数据去向和已知边界
 
-本地翻译和二维码处理在本机进行。使用外部翻译或 AI 服务时，扩展把本次操作所需的文字、裁剪图像或你主动粘贴的图片直接发送给你选择的服务。密钥默认只保存于当前浏览器会话。详见[隐私说明](PRIVACY.md)。
+本地翻译和二维码处理在本机进行。使用外部翻译或 AI 服务时，扩展把本次操作所需的文字、裁剪图像或你主动粘贴的图片直接发送给你选择的服务。密钥默认只保存于当前浏览器会话。详见[隐私说明](PRIVACY.zh-CN.md)。
 
 长页快速滚动时可能需要等待译文。页面链接的文字、嵌入内容、动态布局和地区限制会影响翻译覆盖。手动截图只处理用户框选的区域，视觉模型的实际可用性取决于所选服务。
 

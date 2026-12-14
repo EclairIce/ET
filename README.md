@@ -4,15 +4,21 @@ English · [简体中文](README.zh-CN.md)
 
 ED Tools is a desktop Chrome extension for reading web pages in English and Chinese. Click the orange **ET** button beside an article to put translations under the original paragraphs. You can choose a translation provider or connect your own AI model for translation, screenshot text, and article summaries.
 
-![A page with English paragraphs and Chinese translations in ED Tools](docs/store-assets/01-bilingual.png)
-
 ## Install
 
-1. Download and extract the ZIP from [GitHub Releases](https://github.com/EclairIce/ET/releases/latest).
-2. Open the Extensions page in Chrome at chrome://extensions, turn on **Developer mode**, and select **Load unpacked**.
-3. Choose the folder containing the manifest and refresh any open pages. Use the orange ET button on the page or pin ED Tools to the Chrome toolbar.
+**[Install ED Tools from the Chrome Web Store](https://chromewebstore.google.com/detail/ed-tools/kgomoofaeoehbobmkijpkafnfhpgpndc)** · Requires desktop Chrome 138 or later.
 
-Requires desktop Chrome 138 or newer. The extension follows Chrome's display language for English and Simplified Chinese. Other languages use English. The interface language does not change the translation direction.
+On the store page, select **Add to Chrome** and confirm. Open or refresh an article and click the orange **ET** button. Chrome blocks the button on internal pages and in the Chrome Web Store.
+
+The interface follows Chrome’s display language. It supports English and Simplified Chinese and defaults to English for other languages. You can set the translation direction separately.
+
+![A page with English paragraphs and Chinese translations in ED Tools](docs/store-assets/01-bilingual.png)
+
+### Manual installation from GitHub
+
+1. Download the ED Tools ZIP from [GitHub Releases](https://github.com/EclairIce/ET/releases/latest) and extract it.
+2. Open `chrome://extensions`, turn on **Developer mode**, and select **Load unpacked**.
+3. Select the folder containing `manifest.json`, then refresh any open articles.
 
 ## What you can do
 

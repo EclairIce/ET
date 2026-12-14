@@ -1,12 +1,14 @@
 # ED Tools 上架 Chrome 应用商店
 
-已有商品更新版本时，可用项目的 CLI 上传 GitHub Release 中校验过的 ZIP、提交审核和发布。 [版本发布命令](版本发布.md)
+用户可直接[从 Chrome 应用商店安装 ED Tools](https://chromewebstore.google.com/detail/ed-tools/kgomoofaeoehbobmkijpkafnfhpgpndc)。分享安装地址时请使用此链接。
+
+维护者更新现有商品时，按[版本发布流程](版本发布.md)上传已验证的 GitHub Release 安装包、提交审核，再手动发布。
 
 ## 1. 提交材料
 
 | 后台字段 | 可使用的材料 |
 | --- | --- |
-| 扩展 ZIP | [GitHub Releases](https://github.com/EclairIce/ET/releases/latest) 的当前版本 ZIP，或运行 `npm run package:chrome` 生成商店上传包。ZIP 根目录包含 `manifest.json`。 |
+| 扩展 ZIP | [GitHub Releases](https://github.com/EclairIce/ET/releases/latest) 中与送审版本一致、已通过校验的 ED Tools ZIP。ZIP 根目录包含 `manifest.json`。 |
 | 商品名称 | ED Tools |
 | 分类和语言 | 选择「效率 → 工具」，以英文为默认商店语言。扩展包还包含简体中文资源。 |
 | 宣传短说明 | Read pages in Chinese and English, translate screenshots, summarize articles, and scan or create QR codes. |
@@ -27,11 +29,11 @@ When you use an external service, ED Tools sends the text or image needed for th
 
 ## 2. 开发者后台提交步骤
 
-1. 用用于发布的 Google 帐号进入 [Chrome 应用商店开发者后台](https://chrome.google.com/webstore/devconsole)。首次发布需要注册开发者帐号并缴纳一次性注册费；根据后台完成帐号验证。
-2. 首次上架时点击「添加新商品」并上传 ZIP。更新现有草稿时，在「文件包」上传版本号更高的 ZIP。
-3. 在「商品详情」上传图标、截图和介绍，填写项目及反馈链接。
+1. 使用发布者的 Google 帐号进入 [Chrome 应用商店开发者后台](https://chrome.google.com/webstore/devconsole)。
+2. 打开已有的 ED Tools 商品，核对商品 ID 为 `kgomoofaeoehbobmkijpkafnfhpgpndc`。手动更新时，在「文件包」上传版本号更高的 ZIP。
+3. 在「商品详情」核对图标、截图、介绍、项目及反馈链接，按本次改动更新。
 4. 在「隐私权做法」填写用途、权限理由和数据说明，附上公开隐私政策。根据后台现行字段如实申报网页内容、截图，以及用户填写的凭据怎样在本机保存和发送给所选服务。
-5. 在「分发」设置公开、非公开列出或私人分发，再提交审核。可以选择审核通过后手动发布。
+5. 在「分发」核对当前设置为「公开」和「所有地区」。提交审核时关闭自动发布，审核通过后再手动发布。
 
 [注册开发者帐号](https://developer.chrome.com/docs/webstore/register/) · [官方上传与发布步骤](https://developer.chrome.com/docs/webstore/publish/) · [隐私字段](https://developer.chrome.com/docs/webstore/cws-dashboard-privacy) · [公开范围](https://developer.chrome.com/docs/webstore/cws-dashboard-distribution)
 
