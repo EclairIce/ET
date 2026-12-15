@@ -1114,5 +1114,149 @@
   },
   "youdaoTranslationError": {
     "message": "Youdao translation failed ($1)."
+  },
+  "speechWeb": {
+    "message": "Web Speech API · On device"
+  },
+  "speechChrome": {
+    "message": "Chrome TTS · On device"
+  },
+  "speechQwenLimit": {
+    "message": "Qwen accepts up to 600 characters. Select a shorter passage."
+  },
+  "speechLoading": {
+    "message": "Generating speech…"
+  },
+  "speechQwen": {
+    "message": "Qwen · Alibaba Cloud"
+  },
+  "speechDoubao": {
+    "message": "Doubao · Volcano Engine"
+  },
+  "speechSource": {
+    "message": "Read original aloud"
+  },
+  "speechTranslation": {
+    "message": "Read translation aloud"
+  },
+  "speechStop": {
+    "message": "Stop playback"
+  },
+  "speechDisclosure": {
+    "message": "AI voice · Send this line to $1 on click"
+  },
+  "speechRealtime": {
+    "message": "Realtime may change the wording."
+  },
+  "speechTitle": {
+    "message": "Read aloud"
+  },
+  "speechChoice": {
+    "message": "Speech service"
+  },
+  "speechActive": {
+    "message": "Current service · $1"
+  },
+  "speechSave": {
+    "message": "Save and use"
+  },
+  "speechSaved": {
+    "message": "Speech service updated."
+  },
+  "speechTest": {
+    "message": "Try sample"
+  },
+  "speechLocalHint": {
+    "message": "Click a speaker next to the original or translation to use an installed voice. No automatic cloud fallback."
+  },
+  "speechCloudHint": {
+    "message": "AI voice. Clicking a speaker sends only that line to $1. Preview sends a fixed sample. Both may incur charges. Use a separate speech API key."
+  },
+  "speechVoice": {
+    "message": "Voice ID"
+  },
+  "speechResource": {
+    "message": "Resource ID"
+  },
+  "speechRegion": {
+    "message": "Region"
+  },
+  "speechBeijing": {
+    "message": "Beijing"
+  },
+  "speechSingapore": {
+    "message": "Singapore"
+  },
+  "speechWorkspace": {
+    "message": "Workspace ID (optional)"
+  },
+  "speechWorkspaceHint": {
+    "message": "Leave blank for DashScope"
+  },
+  "speechWorkspaceInvalid": {
+    "message": "Check the workspace ID."
+  },
+  "speechConfigure": {
+    "message": "Check the speech service and credentials in Settings → Read aloud."
+  },
+  "speechFields": {
+    "message": "Enter a model or resource ID and a voice ID."
+  },
+  "speechFailed": {
+    "message": "Playback failed. Check the service and try again."
+  },
+  "speechInvalid": {
+    "message": "No playable audio received. Check the model and voice."
+  },
+  "speechUnavailable": {
+    "message": "Speech is unavailable in this browser."
+  },
+  "speechMissingVoice": {
+    "message": "Install a local $1 voice in system settings and try again."
+  },
+  "speechBusy": {
+    "message": "Another voice is playing. Wait for it to finish."
+  },
+  "speechManual": {
+    "message": "Enter manually"
+  },
+  "speechManualField": {
+    "message": "Custom $1"
+  },
+  "speechGetModels": {
+    "message": "Refresh models"
+  },
+  "speechGetVoices": {
+    "message": "Refresh voices"
+  },
+  "speechRetrieving": {
+    "message": "Loading…"
+  },
+  "speechFetched": {
+    "message": "$1 · $2 results. Presets are also available. Use preview to verify access."
+  },
+  "speechPresets": {
+    "message": "Built-in suggestions. Preview to verify that the model and voice work with your account."
+  },
+  "speechEmptyList": {
+    "message": "No compatible options returned. Your choices are unchanged."
+  },
+  "speechEnglish": {
+    "message": "English voice"
+  },
+  "speechChinese": {
+    "message": "Chinese voice"
+  },
+  "speechPreviewEnglish": {
+    "message": "Preview English"
+  },
+  "speechPreviewChinese": {
+    "message": "Preview Chinese"
+  },
+  "speechAutoVoice": {
+    "message": "Automatic · $1"
+  },
+  "speechVoiceGone": {
+    "message": "$1 unavailable · using automatic selection"
   }
 }

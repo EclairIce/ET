@@ -1,4 +1,4 @@
-import { defaults, isSiteTranslationEngine, isWebDirection, type Prefs, type Profile, type ProfileId, type SiteTranslationEngine } from './contracts';
+import { defaults, speechProviders, isSiteTranslationEngine, isWebDirection, type CloudSpeech, type Prefs, type Profile, type ProfileId, type SiteTranslationEngine } from './contracts';
 
 export const profileIds: ProfileId[] = ['azure', 'google', 'youdao', 'text', 'vision'];
 export const restrictStorage = () => chrome.storage.local.setAccessLevel({ accessLevel: 'TRUSTED_CONTEXTS' });
@@ -10,6 +10,7 @@ export async function prefs(): Promise<Prefs> {
 
   const stored = preferences as Partial<Prefs> | undefined;
   return { ...defaults, ...stored, configured, textModel,
+    speech: stored?.speech && Object.hasOwn(speechProviders, stored.speech) ? stored.speech : defaults.speech,
     webDirection: isWebDirection(stored?.webDirection) ? stored.webDirection : defaults.webDirection,
     screenshotAuto: stored?.screenshotAuto === true };
 
@@ -31,23 +32,24 @@ export async function saveSiteTranslation(origin: string, engine: SiteTranslatio
   else await chrome.storage.local.set({ [key]: engine });
 }
 
-export async function profile(id: ProfileId): Promise<Profile | undefined> {
+type CredentialId = ProfileId | `speech:${CloudSpeech}`;
+export async function profile(id: CredentialId): Promise<Profile | undefined> {
   const key = 'profile:' + id;
   const session = await chrome.storage.session.get(key);
   return (session[key] ?? (await chrome.storage.local.get(key))[key]) as Profile | undefined;
 }
-export async function profileState(id: ProfileId) {
+export async function profileState(id: CredentialId) {
   const key = 'profile:' + id;
   const session = (await chrome.storage.session.get(key))[key] as Profile | undefined;
   const local = (await chrome.storage.local.get(key))[key] as Profile | undefined;
   const current = session ?? local;
   return {
-    config: current ? { endpoint: current.endpoint, model: current.model, region: current.region, appId: current.appId } : undefined,
+    config: current ? { endpoint: current.endpoint, model: current.model, region: current.region, appId: current.appId, voice: current.voice } : undefined,
     remembered: !session && Boolean(local),
     hasKey: Boolean(current?.key)
   };
 }
-export async function saveProfile(id: ProfileId, value: Profile | undefined, remember = false) {
+export async function saveProfile(id: CredentialId, value: Profile | undefined, remember = false) {
   await restrictStorage();
   const name = 'profile:' + id;
   if (!value) {

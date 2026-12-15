@@ -25,7 +25,7 @@ The interface follows Chrome’s display language. It supports English and Simpl
 | To do this | Use this |
 | --- | --- |
 | Read a page in both languages | Click ET to turn translation on or off for the site. Reloading restores the last choice. When it resumes, ED Tools uses the provider you enabled for that site. Full-page custom text AI is started manually. |
-| Translate selected text | Highlight text and use the context menu or your selection shortcut. If you have configured a text model, you can ask it to retranslate the selection. |
+| Translate selected text | Highlight text and use the context menu or your selection shortcut. Click either speaker to listen or stop. In Settings → Read aloud, choose local Web Speech (default), local Chrome TTS, or configure Google Gemini, OpenAI Realtime, Qwen or Doubao. Preview and save separate local voices for English and Chinese. Pick cloud models and voices from the menus or enter their IDs. Cloud speech and previews may incur charges. Realtime may change the wording. If you have configured a text model, you can ask it to retranslate the selection. |
 | Translate text in an image | Use **Screenshot translation** in the toolbar to select part of the page, or open it from the ET menu and paste an image. Preview the image and prompt before sending, or turn on immediate sending in Settings. |
 | Summarize an article | Hover over ET and select **Summarize article**. Review the source text and prompt. The summary can link back to matching passages and be copied as Markdown. |
 | Work with QR codes | Open the **QR code** tab in the toolbar to scan a pasted or captured image, or create a QR code and download it as PNG. |

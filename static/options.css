@@ -268,7 +268,7 @@
   .settings-layout { display: block; min-height: 0; }
   .settings-nav {
     display: grid;
-    grid-template-columns: repeat(5, minmax(0, 1fr));
+    grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 3px;
     border: 0;
     border-bottom: 1px solid #ffe1cf1a;
@@ -311,3 +311,7 @@
   font-size: 13px;
   text-underline-offset: 3px;
 }
+
+#speech .setting-fields > div, #speech label { min-width: 0; }
+#speech .setting-fields :is(input,select) { min-width: 0; width: 100%; text-overflow: ellipsis; }
+#speech .setting-fields { margin-bottom: 16px; }

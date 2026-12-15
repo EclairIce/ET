@@ -1,3 +1,4 @@
+import { speechPort } from './speech-worker';
 import { t } from './i18n';
 import { accept, reject, call, pageCall, tools, isEngine, isOpenEngine, isSiteTranslationEngine, isWebDirection, type Batch, type Crop, type Task, type Tool } from './contracts';
 import { aiTranslate, batchLimits, machineTranslate } from './providers';
@@ -17,6 +18,7 @@ chrome.tabs.onUpdated.addListener((id, change) => {
 });
 chrome.tabs.onRemoved.addListener(id => { closing.delete(id); reservations.delete(id); });
 const storageReady = restrictStorage();
+chrome.runtime.onConnect.addListener(speechPort);
 
 chrome.storage.onChanged.addListener((changes, area) => {
   if ((area !== 'local' && area !== 'session') || !Object.keys(changes).some(key => key === 'preferences' || key.startsWith('profile:'))) return;

@@ -129,6 +129,15 @@ export async function pageTools(context, page) {
     statusOpacity: () => style('et-current-service', 'function () { return Number(getComputedStyle(this).opacity) }'),
     notice: () => style('note', 'function () { return this.textContent }'),
     selectionNotice: () => style('note', 'function () { return { feedback: this.querySelector(".selection-feedback")?.textContent, copyFeedback: this.querySelectorAll(".selection-feedback")[1]?.textContent, translation: this.querySelector(".selection-result")?.textContent, buttons: [...this.querySelectorAll("button")].filter(button => !button.hidden).map(button => ({ label: button.textContent, disabled: button.disabled })) } }'),
+    async clickSpeech(label) {
+      const position = await until(() => style('note', `function () {
+        const button = this.querySelector('button[aria-label="${label}"]');
+        if (!button) return;
+        const box = button.getBoundingClientRect();
+        if (box.width) return [box.x + box.width / 2, box.y + box.height / 2];
+      }`), 'speech button ' + label);
+      await page.mouse.click(...position);
+    },
     async clickNoticeButton(label) {
       const button = await until(async () => {
         const note = await findClass('note');

@@ -1,6 +1,10 @@
 import { t } from './i18n';
-import { button, element, engines, engineLabel, errorText, defaults, engineMenu, isEngine, openEngines, publicEngineDetails, directionLabels, isWebDirection, type Engine, type Prefs, type OpenEngine, type Profile, type ProfileId, type Task } from './contracts';
-import { loadModelCatalog, type CatalogModel } from './model-catalog';
+import { speechDefaults, speechEndpoint, synthesize } from './cloud-speech';
+import { playAudio } from './speech';
+import { speechProviders, type SpeechProvider, type CloudSpeech, type SpeechLanguage, type VoiceChoices, button, element, engines, engineLabel, errorText, defaults, engineMenu, isEngine, openEngines, publicEngineDetails, directionLabels, isWebDirection, type Engine, type Prefs, type OpenEngine, type Profile, type ProfileId, type Task } from './contracts';
+import { localVoices, languageVoices, voiceId, playLocal } from './local-speech';
+import { builtinVoices, builtinModels, type Choice } from './speech-catalog';
+import { loadModelCatalog, speechCatalog, type CatalogModel } from './model-catalog';
 import { aiPresets } from './ai-presets';
 import { aiEndpoint, machineTranslate, testText, visionTranslate } from './providers';
 import { enableLocal, localStatus } from './local';
@@ -32,7 +36,7 @@ root.append(frame);
 
 const groups = [
   { label: t('reading'), items: [['reading', t('readingSettings')]] },
-  { label: t('providersAndModels'), items: [['providers', t('translationProviders')], ['models', t('aiModels')]] },
+  { label: t('providersAndModels'), items: [['providers', t('translationProviders')], ['models', t('aiModels')], ['speech', t('speechTitle')]] },
   { label: t('sites'), items: [['sites', t('manageSites')]] },
   { label: t('preferences'), items: [['appearance', t('appearance')]] }
 ] as const;
@@ -255,6 +259,298 @@ function addDefaultOverview(preferences: Prefs) {
 }
 let updateTextOverview: ((configured: boolean, model?: string) => void) | undefined;
 
+function speechPicker(title: string, items: Choice[], value: string) {
+  const picker = element('select');
+  const custom = input(t('speechManual'));
+  custom.setAttribute('aria-label', t('speechManualField', title));
+  const container = element('div');
+  container.append(field(title, picker), custom);
+  const current = () => picker.value || custom.value.trim();
+  function fill(list: Choice[], selected: string) {
+    const entries = new Map(list);
+    picker.replaceChildren();
+    for (const [id, label] of entries) picker.add(new Option(label, id));
+    picker.add(new Option(t('speechManual'), ''));
+    picker.value = entries.has(selected) ? selected : '';
+    custom.hidden = !!picker.value;
+    custom.value = picker.value ? '' : selected;
+  }
+  picker.onchange = () => {
+    custom.hidden = !!picker.value;
+    if (!custom.hidden) custom.focus();
+  };
+  // Keep a saved choice visible even before the first online refresh.
+  if (value && !items.some(([id]) => id === value)) fill([[value, value], ...items], value);
+  else fill(items, value);
+  return { container, current, fill, picker, custom };
+}
+
+async function renderSpeech(preferences: Prefs) {
+  const page = sections.get('speech')!;
+  const card = element('section');
+  card.className = 'settings-card';
+  const choice = select(Object.entries(speechProviders), preferences.speech);
+  const hint = element('p');
+  hint.className = 'muted';
+  const serviceFields = element('div');
+  const status = element('p');
+  status.setAttribute('role', 'status');
+  status.className = 'status';
+  const active = element('h2', t('speechActive', speechProviders[preferences.speech]));
+  const save = button(t('speechSave'), () => run(update(), status));
+  save.className = 'primary';
+  const remove = button(t('removeCredentials'), () => run(update(true), status));
+  const test = button(t('speechTest'), () => run(preview(), status));
+  card.append(active, field(t('speechChoice'), choice), hint, serviceFields, row(save, test, remove), status);
+  page.append(card);
+
+  let draft: (() => Promise<Profile>) | undefined;
+  let remember: HTMLInputElement;
+  let canDelete = false;
+  let localSelection: (() => VoiceChoices) | undefined;
+  let playingButton: HTMLButtonElement | undefined;
+  let dispose: (() => void) | undefined;
+  let previewController: AbortController | undefined;
+  let revision = 0;
+  function lock(locked: boolean) {
+    save.disabled = choice.disabled = test.disabled = locked;
+    remove.disabled = locked || !canDelete;
+    serviceFields.inert = locked;
+  }
+  function reset() {
+    previewController?.abort();
+    previewController = undefined;
+    status.textContent = '';
+    test.textContent = t('speechTest');
+  }
+  async function draw() {
+    dispose?.();
+    dispose = undefined;
+    localSelection = undefined;
+    save.disabled = true;
+    const version = ++revision;
+    reset();
+    const provider = choice.value as SpeechProvider;
+    draft = undefined;
+    serviceFields.replaceChildren();
+    remove.hidden = test.hidden = provider === 'web' || provider === 'chrome';
+    if (provider === 'web' || provider === 'chrome') {
+      hint.textContent = t('speechLocalHint');
+      const controller = new AbortController();
+      dispose = () => controller.abort();
+      const pref = provider === 'web' ? 'webVoices' : 'chromeVoices';
+      const saved = (await prefs())[pref];
+      if (controller.signal.aborted) return;
+      const fields = element('div');
+      fields.className = 'setting-fields';
+      serviceFields.append(fields);
+      const menus = new Map<SpeechLanguage, HTMLSelectElement>();
+      localSelection = () => Object.fromEntries([...menus].map(([lang, menu]) => [lang, menu.value]));
+      const voices = await localVoices(provider, controller.signal).catch(() => []);
+      if (controller.signal.aborted) return;
+      for (const lang of ['en-US','zh-CN'] as const) {
+        const list = languageVoices(voices, lang);
+        const entries = new Map(list.map(item => [voiceId(item), item.name + ' · ' + item.lang]));
+        const auto = list.length ? t('speechAutoVoice', list[0].name) : t('speechMissingVoice', lang);
+        const preferred = saved?.[lang] ?? '';
+        if (preferred && !entries.has(preferred)) entries.set(preferred, t('speechVoiceGone', preferred));
+        const menu = select([['',auto], ...entries], preferred);
+        menus.set(lang, menu);
+        const title = lang === 'en-US' ? t('speechEnglish') : t('speechChinese');
+        const sample = lang === 'en-US' ? 'Practice makes perfect.' : '熟能生巧。';
+        const label = lang === 'en-US' ? t('speechPreviewEnglish') : t('speechPreviewChinese');
+        const preview = button(label, () => {
+          const stop = previewController && playingButton === preview;
+          reset();
+          if (stop) return;
+          const playback = new AbortController();
+          previewController = playback;
+          playingButton = preview;
+          preview.textContent = t('speechStop');
+          void playLocal(provider, sample, lang, menu.value, playback.signal).catch(error => {
+            if (!playback.signal.aborted) status.textContent = errorText(error);
+          }).finally(() => {
+            preview.textContent = label;
+            if (previewController === playback) previewController = undefined;
+          });
+        });
+        preview.disabled = !list.length;
+        const group = element('div');
+        group.append(field(title, menu), preview);
+        fields.append(group);
+      }
+      save.disabled = false;
+      return;
+    }
+    hint.textContent = t('speechCloudHint', speechProviders[provider]) + (provider === 'openai' ? ' ' + t('speechRealtime') : '');
+    save.disabled = test.disabled = remove.disabled = true;
+    const id = `speech:${provider}` as const;
+    const saved = await profileState(id);
+    if (version !== revision) return;
+    const prior = saved.config;
+    const defaults = speechDefaults[provider];
+    const models = builtinModels(provider);
+    const model = speechPicker(provider === 'doubao' ? t('speechResource') : t('model'), models, prior?.model ?? defaults.model);
+    const voices = () => builtinVoices(provider, model.current());
+    const voice = speechPicker(t('speechVoice'), voices(), prior?.voice ?? defaults.voice);
+    const key = input(t('apiKey'), '', 'password');
+    const controls = row();
+    const info = element('p', t('speechPresets'));
+    info.className = 'muted';
+    const pendingLists = new Map<'models' | 'voices', AbortController>();
+    const resetRequests = () => {
+      for (const controller of pendingLists.values()) controller.abort();
+      pendingLists.clear();
+    };
+    dispose = resetRequests;
+    function syncVoices() {
+      const list = voices();
+      const current = voice.current();
+      if (provider === 'google' && !model.current().includes('preview')) return;
+      const known = list.some(([id]) => id === current);
+      voice.fill(list, known || !voice.picker.value ? current : list[0][0]);
+    }
+    model.picker.addEventListener('change', syncVoices);
+    model.custom.addEventListener('change', syncVoices);
+
+    let fetched = false;
+    key.oninput = () => {
+      resetRequests();
+      if (!fetched) return;
+      fetched = false;
+      model.fill(models, model.current());
+      voice.fill(voices(), voice.current());
+      info.textContent = t('speechPresets');
+    };
+    if (provider === 'google' || provider === 'openai') {
+      const service = provider;
+      function addRefresh(kind: 'models' | 'voices') {
+        const buttonLabel = kind === 'voices' ? t('speechGetVoices') : t('speechGetModels');
+        const refresh = button(buttonLabel, () => run(load(), status));
+        async function load() {
+          reset();
+          const controller = new AbortController();
+          const { signal } = controller;
+          pendingLists.set(kind, controller);
+          refresh.disabled = true;
+          refresh.textContent = t('speechRetrieving');
+          try {
+            const token = key.value.trim() || (await profile(id))?.key;
+            if (!token) throw new Error(t('apiKeyRequired'));
+            const remote = await speechCatalog(service, kind, token, signal);
+            if (signal.aborted) return;
+            if (!remote.length) throw new Error(t('speechEmptyList'));
+            const target = kind === 'models' ? model : voice;
+            const list = [...remote, ...(kind === 'models' ? models : voices())];
+            target.fill(list, target.current());
+            fetched = true;
+            info.textContent = t('speechFetched', buttonLabel, remote.length);
+          } catch (error) {
+            if (!signal.aborted) status.textContent = errorText(error);
+          } finally {
+            if (pendingLists.get(kind) === controller) pendingLists.delete(kind);
+            refresh.disabled = false;
+            refresh.textContent = buttonLabel;
+          }
+        }
+        controls.append(refresh);
+      }
+      addRefresh('models');
+      if (provider === 'google') addRefresh('voices');
+    }
+    const region = select([['cn-beijing', t('speechBeijing')], ['ap-southeast-1', t('speechSingapore')]], prior?.region ?? 'cn-beijing');
+    const workspace = input(t('speechWorkspaceHint'), prior?.appId);
+    const fields = element('div');
+    fields.className = 'setting-fields';
+    fields.append(model.container, voice.container);
+    if (provider === 'qwen') fields.append(field(t('speechRegion'), region), field(t('speechWorkspace'), workspace));
+    remember = input('', '', 'checkbox');
+    remember.checked = saved.remembered;
+    const rememberField = element('label', t('rememberKey'));
+    rememberField.className = 'inline';
+    rememberField.prepend(remember);
+    serviceFields.append(fields, field(t('key'), key), rememberField, ...(controls.childElementCount ? [controls] : []), info);
+    function destinationChanged() {
+      key.value = '';
+      const same = provider !== 'qwen' || prior?.region === region.value && prior.appId === workspace.value.trim();
+      key.placeholder = saved.hasKey && same ? t('keepSavedKey') : t('apiKey');
+    }
+    region.onchange = workspace.oninput = destinationChanged;
+    destinationChanged();
+    canDelete = saved.hasKey;
+    remove.disabled = !canDelete;
+    save.disabled = test.disabled = false;
+    draft = async () => {
+      const config: Profile = { model: model.current(), voice: voice.current(), key: key.value.trim() };
+      if (!config.model || !config.voice) throw new Error(t('speechFields'));
+      if (provider === 'qwen') { config.region = region.value; config.appId = workspace.value.trim(); }
+      config.endpoint = speechEndpoint(provider, config);
+      if (!config.key) {
+        const old = await profile(id);
+        if (old?.endpoint !== config.endpoint) throw new Error(t('apiKeyRequired'));
+        config.key = old.key;
+      }
+      return config;
+    };
+    if (saved.hasKey) status.textContent = saved.remembered ? t('savedOnDevice') : t('savedForSession');
+  }
+  async function update(deleting = false) {
+    const provider = choice.value as SpeechProvider;
+    reset();
+    lock(true);
+    try {
+      if (provider !== 'web' && provider !== 'chrome') {
+        if (!draft) throw new Error(t('speechConfigure'));
+        const config = deleting ? undefined : await draft();
+        await saveProfile(`speech:${provider}`, config, remember.checked);
+      }
+      const next = deleting ? (await prefs()).speech : provider;
+      if (!deleting) {
+        const voices = localSelection?.();
+        if (provider === 'web') await savePrefs({ speech: provider, webVoices: voices });
+        else if (provider === 'chrome') await savePrefs({ speech: provider, chromeVoices: voices });
+        else await savePrefs({ speech: provider });
+      }
+      active.textContent = t('speechActive', speechProviders[next]);
+    } finally { lock(false); }
+    const expected = revision + 1;
+    await draw();
+    if (revision !== expected) return;
+    status.textContent = deleting ? t('credentialsRemoved') : t('speechSaved') + ' ' + status.textContent;
+  }
+  async function preview() {
+    if (previewController) { reset(); return; }
+    if (!draft) return;
+    const provider = choice.value as CloudSpeech;
+    const controller = new AbortController();
+    previewController = controller;
+    const audio = new AudioContext();
+    test.textContent = t('speechStop');
+    status.textContent = t('sendingSample');
+    try {
+      await audio.resume();
+      controller.signal.throwIfAborted();
+      const config = await draft();
+      controller.signal.throwIfAborted();
+      const encoded = await synthesize(provider, config, 'Welcome to ED Tools.', controller.signal);
+      await playAudio(audio, encoded, controller.signal);
+      if (!controller.signal.aborted) status.textContent = t('testSucceeded');
+    } catch (error) {
+      if (!controller.signal.aborted) status.textContent = error instanceof DOMException ? t('speechFailed') : errorText(error);
+    } finally {
+      if (previewController === controller) {
+        previewController = undefined;
+        test.textContent = t('speechTest');
+      }
+      await audio.close();
+    }
+  }
+  choice.onchange = () => run(draw(), status);
+  serviceFields.addEventListener('input', reset);
+  window.addEventListener('hashchange', reset);
+  await draw();
+}
+
 async function render() {
   await restrictStorage();
   const preferences = await prefs();
@@ -383,6 +679,7 @@ async function render() {
   };
   delivery.append(autoLabel, note, screenshotStatus);
   sections.get('models')!.append(delivery);
+  run(renderSpeech(preferences));
   addDefaultOverview(preferences);
   for (const engine of openEngines) addPublicEngine(engine);
   for (const id of profileIds) await addProfile(id);

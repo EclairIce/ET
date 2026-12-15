@@ -51,9 +51,17 @@ export function engineMenu(select: HTMLSelectElement, current: Engine) {
   return select;
 }
 export type Profiles = Partial<Record<ProfileId, Profile>>;
-export interface Profile { endpoint?: string; model?: string; region?: string; appId?: string; key: string; }
-export interface Prefs { engine: Engine; area: 'article' | 'all'; hidden: string[]; configured: ProfileId[]; textModel?: string; webDirection: WebDirection; screenshotAuto: boolean; }
-export const defaults: Prefs = { engine: 'google-legacy', area: 'article', hidden: [], configured: [], webDirection: 'en-zh', screenshotAuto: false };
+export interface Profile { voice?: string; endpoint?: string; model?: string; region?: string; appId?: string; key: string; }
+export const speechProviders = {
+  web: t('speechWeb'), chrome: t('speechChrome'), google: 'Google Gemini', openai: 'OpenAI',
+  qwen: t('speechQwen'), doubao: t('speechDoubao')
+};
+export type SpeechProvider = keyof typeof speechProviders;
+export type CloudSpeech = Exclude<SpeechProvider, 'web' | 'chrome'>;
+export type SpeechLanguage = 'en-US' | 'zh-CN';
+export type VoiceChoices = Partial<Record<SpeechLanguage, string>>;
+export interface Prefs { webVoices?: VoiceChoices; chromeVoices?: VoiceChoices; speech: SpeechProvider; engine: Engine; area: 'article' | 'all'; hidden: string[]; configured: ProfileId[]; textModel?: string; webDirection: WebDirection; screenshotAuto: boolean; }
+export const defaults: Prefs = { speech: 'web', engine: 'google-legacy', area: 'article', hidden: [], configured: [], webDirection: 'en-zh', screenshotAuto: false };
 export interface PageIdentity { articleId: string; generation: number; }
 export interface Segment { blockId: string; sourceRevision: string; text: string; }
 export interface Usage { requestId: string; count?: number; unit: '字符' | 'token'; feature?: '网页翻译' | '划词翻译' | '文章总结' | '截图翻译'; detail?: string; estimated?: boolean; }

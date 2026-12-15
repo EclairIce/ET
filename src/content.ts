@@ -1,7 +1,8 @@
 import { t } from './i18n';
 import css from './content.css';
 import { toolIcons } from './tool-icons';
-import { accept, reject, call, button, defaults, element, errorText, isEngine, engineLabel, directionLabels, tools, type Crop, type Prefs, type SiteTranslationEngine, type Tool, type Viewport } from './contracts';
+import { accept, reject, call, button, defaults, element, errorText, isEngine, engineLabel, directionLabels, tools, type Crop, type Prefs, type SpeechLanguage, type SiteTranslationEngine, type Tool, type Viewport } from './contracts';
+import { selectionSpeech } from './speech';
 import { localStatus } from './local';
 import { Reader, type ReadingPhase } from './reader';
 
@@ -29,7 +30,7 @@ function mount() {
   const orb = button('', () => {
     setOpen(false);
     flashService();
-    toast?.remove();
+    dismissToast();
     if (readingReady) {
       void reader.toggle().catch(reportToggleFailure);
     } else {
@@ -89,8 +90,20 @@ function mount() {
     notice(t('cannotStartWebTranslation') + ' ' + errorText(error));
   }
 
-  function notice(text: string, actions: [string, () => void][] = [], rect?: DOMRect) {
+  let cleanupSelection: (() => void) | undefined;
+  function dismissToast() {
+    cleanupSelection?.();
+    cleanupSelection = undefined;
     toast?.remove();
+    toast = undefined;
+  }
+  window.addEventListener('pagehide', dismissToast);
+  window.navigation?.addEventListener('currententrychange', () => {
+    if (cleanupSelection) dismissToast();
+  });
+
+  function notice(text: string, actions: [string, () => void][] = [], rect?: DOMRect) {
+    dismissToast();
     const panel = element('div', text);
     panel.className = 'note'; panel.setAttribute('role', 'status');
     if (rect) {
@@ -99,7 +112,7 @@ function mount() {
       panel.style.right = 'auto';
     }
     for (const [label, run] of actions) panel.append(button(label, run));
-    panel.append(button(t('close'), () => panel.remove()));
+    panel.append(button(t('close'), dismissToast));
     toast = panel;
     shadow.append(panel);
     return panel;
@@ -146,14 +159,14 @@ function mount() {
       return;
     }
     clearTimeout(serviceTimer); stage.classList.remove('show-service');
-    toast?.remove(); selectionRun++;
+    dismissToast(); selectionRun++;
     if (!menu.inert) { setOpen(false); if (shadow.activeElement) orb.focus(); }
   }, true);
   document.addEventListener('selectionchange', () => {
     const selected = window.getSelection()?.toString().trim();
     if (!selected && keepSelectionToast?.isConnected && toast === keepSelectionToast) return;
     if (selectionText !== undefined && selected !== selectionText) {
-      selectionRun++; selectionText = undefined; toast?.remove();
+      selectionRun++; selectionText = undefined; dismissToast();
     }
   });
   document.addEventListener('contextmenu', event => { imageClick = event.target instanceof HTMLImageElement ? event.target : undefined; }, true);
@@ -163,6 +176,12 @@ function mount() {
       if (revision !== settingsRevision) return latestSettingsRead;
       const previousEngine = reader.engine, previousArea = reader.prefs.area, previousDirection = reader.prefs.webDirection;
       const modelChanged = previousEngine === 'text' && reader.prefs.textModel !== next.textModel;
+      if (cleanupSelection && (reader.prefs.speech !== next.speech ||
+        ['en-US', 'zh-CN'].some(language => {
+          const lang = language as SpeechLanguage;
+          return reader.prefs.webVoices?.[lang] !== next.webVoices?.[lang] ||
+            reader.prefs.chromeVoices?.[lang] !== next.chromeVoices?.[lang];
+        }))) dismissToast();
       reader.prefs = next;
       if (previousEngine !== reader.engine || previousArea !== next.area || previousDirection !== next.webDirection || modelChanged) reader.close();
       stage.hidden = next.hidden.includes(location.hostname);
@@ -294,7 +313,7 @@ function mount() {
       const selection: Crop = { ...area(event), viewport, token };
       if (selection.width < 4 || selection.height < 4) { origin = undefined; box.style.display = 'none'; return; }
       overlay.remove();
-      toast?.remove();
+      dismissToast();
       stage.style.visibility = 'hidden';
       try {
         await paint();
@@ -343,9 +362,9 @@ function mount() {
     if (!text) { notice(t('selectTextFirst')); return; }
     const rect = selected?.rangeCount ? selected.getRangeAt(0).getBoundingClientRect() : undefined;
     const generation = ++selectionRun, id = reader.articleId;
+    const panel = notice('', [], rect);
     selectionText = text;
     keepSelectionToast = undefined;
-    const panel = notice('', [], rect);
     panel.setAttribute('role', 'group');
     panel.setAttribute('aria-label', t('selectionTranslation'));
     const result = element('div');
@@ -373,9 +392,34 @@ function mount() {
       void run('text', true);
     });
     rewrite.hidden = true;
-    panel.prepend(result, feedback, copyFeedback, copy, rewrite);
+    const speech = selectionSpeech(reader.prefs.speech, reader.prefs.webVoices);
+    const original = element('div', text);
+    original.className = 'selection-source';
+    const translation = speech.row(result, false);
+    translation.hidden = true;
+    panel.prepend(speech.row(original, true), translation, speech.service, speech.status, feedback, copyFeedback, copy, rewrite);
+    panel.dataset.selection = '';
+    const place = () => {
+      const { width, height } = panel.getBoundingClientRect();
+      const below = (rect?.bottom ?? 4) + 8;
+      const above = (rect?.top ?? 0) - height - 8;
+      const y = below + height > innerHeight - 8 && above >= 8 ? above : below;
+      panel.style.top = Math.max(8, Math.min(y, innerHeight - height - 8)) + 'px';
+      panel.style.left = Math.max(8, Math.min(rect?.left ?? 12, innerWidth - width - 8)) + 'px';
+      panel.style.right = 'auto';
+    };
+    const resize = new ResizeObserver(place);
+    resize.observe(panel);
+    window.addEventListener('resize', place);
+    cleanupSelection = () => {
+      resize.disconnect();
+      window.removeEventListener('resize', place);
+      speech.stop();
+      selectionText = undefined;
+      keepSelectionToast = undefined;
+    };
     panel.addEventListener('mousedown', event => {
-      if (event.target instanceof HTMLButtonElement) event.preventDefault();
+      if (event.target instanceof Element && event.target.closest('button')) event.preventDefault();
     });
 
     let busy = false;
@@ -394,7 +438,9 @@ function mount() {
       try {
         const translated = await reader.select(text, engine);
         if (!isCurrent()) return;
+        if (rewriting) speech.stop();
         result.textContent = translated;
+        translation.hidden = false;
         copyFeedback.textContent = '';
         copy.hidden = false;
         rewrite.hidden = engine === 'text' || !reader.prefs.configured.includes('text');

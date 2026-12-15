@@ -2,6 +2,19 @@
 
 ## 未发布 · Unreleased
 
+## 0.1.6 · 2026-12-15
+
+- 划词弹窗支持分别朗读原文和译文，再次点击即可停止。
+- Web Speech 和 Chrome TTS 可分别试听、保存中英文音色。macOS 英文优先使用 Samantha 等常规音色。
+- 支持 Google Gemini、OpenAI Realtime、千问和豆包云端朗读，可从列表选择模型、音色或手动填写。
+- 朗读默认使用本地 Web Speech。新增的 `tts` 权限用于 Chrome TTS。使用云端朗读时只向所选服务发送点击的那段文字和合成设置，试听发送固定示例，可能产生费用。OpenAI Realtime 可能改写文字。
+- Play the original text or its translation directly in the selection popup. Click again to stop.
+- Preview and save separate English and Chinese voices for Web Speech and Chrome TTS. English now prioritizes standard voices such as Samantha on macOS.
+- Choose cloud speech with Google Gemini, OpenAI Realtime, Qwen or Doubao. Select models and voices from menus, or enter custom IDs.
+- Speech defaults to local Web Speech. The new `tts` permission enables the optional Chrome TTS engine. Cloud speech sends only the text you click to the provider you choose, along with synthesis settings. Previews use a fixed sample. Cloud calls may incur charges. OpenAI Realtime may change the wording.
+
+[GitHub Release v0.1.6](https://github.com/EclairIce/ET/releases/tag/v0.1.6)
+
 ## 0.1.5 · 2026-12-11
 
 - 修复 X 长文只翻译帖子导语的问题。点击 ET 后，文章标题、正文段落、列表和图注会随阅读进度显示译文。

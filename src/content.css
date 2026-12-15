@@ -52,3 +52,15 @@ button:focus-visible { outline: 2px solid #814327; outline-offset: 3px; }
 
 .crop:focus { outline: none; }
 .screenshot-paste-target { position: fixed; right: 0; bottom: 0; width: 1px; height: 1px; overflow: hidden; opacity: 0; }
+.note[data-selection] { width: min(340px,calc(100vw - 24px)); max-height: calc(100vh - 16px); overflow: auto; overflow-wrap: anywhere; overscroll-behavior: contain; box-shadow: 0 8px 28px #301b1a26; }
+.speech-line:not([hidden]) { display: grid; grid-template-columns: minmax(0,1fr) 30px; gap: 10px; align-items: start; }
+.speech-line + .speech-line { border-top: 1px solid #e8ceb3; padding-top: 7px; margin-top: 7px; }
+.selection-source, .selection-result { padding: 4px 0; max-height: 25vh; overflow: auto; }
+.selection-source { font-weight: 600; }
+.note .speech-line button { margin: 0; padding: 5px; border-radius: 50%; border-color: transparent; background: #ffead0; color: #884319; }
+.speech-line svg { display: block; width: 18px; height: 18px; pointer-events: none; }
+.note .speech-line button:hover { background: #ffd7a6; }
+.note .speech-line button[data-playing=true] { background: #954617; color: white; }
+.speech-service, .speech-status { font-size: 12px; margin-top: 6px; color: #82532d; }
+.speech-status { color: #9c3613; }
+.speech-status:empty { display: none; }

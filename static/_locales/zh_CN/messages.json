@@ -1114,5 +1114,149 @@
   },
   "youdaoTranslationError": {
     "message": "有道翻译失败（$1）。"
+  },
+  "speechWeb": {
+    "message": "Web Speech API · 本地语音"
+  },
+  "speechChrome": {
+    "message": "Chrome TTS · 本地语音"
+  },
+  "speechQwenLimit": {
+    "message": "千问单次最多朗读 600 个字符，请缩短选区后重试。"
+  },
+  "speechLoading": {
+    "message": "正在合成语音…"
+  },
+  "speechQwen": {
+    "message": "千问 · 阿里云百炼"
+  },
+  "speechDoubao": {
+    "message": "豆包 · 火山引擎"
+  },
+  "speechSource": {
+    "message": "朗读原文"
+  },
+  "speechTranslation": {
+    "message": "朗读译文"
+  },
+  "speechStop": {
+    "message": "停止播放"
+  },
+  "speechDisclosure": {
+    "message": "AI 语音 · 点击后将该行发送至 $1"
+  },
+  "speechRealtime": {
+    "message": "Realtime 可能改写原文。"
+  },
+  "speechTitle": {
+    "message": "划词朗读"
+  },
+  "speechChoice": {
+    "message": "朗读服务"
+  },
+  "speechActive": {
+    "message": "当前服务 · $1"
+  },
+  "speechSave": {
+    "message": "保存并使用"
+  },
+  "speechSaved": {
+    "message": "朗读服务已更新。"
+  },
+  "speechTest": {
+    "message": "试听示例"
+  },
+  "speechLocalHint": {
+    "message": "点击原文或译文旁的喇叭，使用设备上的语音朗读。缺少语音时不会自动切换到云端。"
+  },
+  "speechCloudHint": {
+    "message": "使用 AI 合成语音。点击喇叭只向 $1 发送对应行的文字，试听只发送固定示例。两者都可能计费。请单独配置语音服务密钥。"
+  },
+  "speechVoice": {
+    "message": "音色 ID"
+  },
+  "speechResource": {
+    "message": "资源 ID"
+  },
+  "speechRegion": {
+    "message": "地域"
+  },
+  "speechBeijing": {
+    "message": "北京"
+  },
+  "speechSingapore": {
+    "message": "新加坡"
+  },
+  "speechWorkspace": {
+    "message": "业务空间 ID（可选）"
+  },
+  "speechWorkspaceHint": {
+    "message": "留空使用 DashScope 公共地址"
+  },
+  "speechWorkspaceInvalid": {
+    "message": "请检查百炼业务空间 ID。"
+  },
+  "speechConfigure": {
+    "message": "请在「设置 → 划词朗读」中检查服务和密钥。"
+  },
+  "speechFields": {
+    "message": "请填写模型或资源 ID 和音色 ID。"
+  },
+  "speechFailed": {
+    "message": "朗读失败，请检查服务后重试。"
+  },
+  "speechInvalid": {
+    "message": "未收到可播放的完整音频，请检查模型和音色。"
+  },
+  "speechUnavailable": {
+    "message": "当前浏览器无法使用该朗读方式。"
+  },
+  "speechMissingVoice": {
+    "message": "未找到 $1 本地语音，请在系统设置中安装后重试。"
+  },
+  "speechBusy": {
+    "message": "其他语音正在播放，请稍后重试。"
+  },
+  "speechManual": {
+    "message": "手动输入"
+  },
+  "speechManualField": {
+    "message": "自定义$1"
+  },
+  "speechGetModels": {
+    "message": "刷新模型"
+  },
+  "speechGetVoices": {
+    "message": "刷新音色"
+  },
+  "speechRetrieving": {
+    "message": "正在获取…"
+  },
+  "speechFetched": {
+    "message": "$1 · 获取到 $2 项，保留内置选项。请试听确认当前账号可用。"
+  },
+  "speechPresets": {
+    "message": "列表提供常用预设。请试听确认当前账号支持所选模型和音色。"
+  },
+  "speechEmptyList": {
+    "message": "没有返回匹配项，已保留当前列表。"
+  },
+  "speechEnglish": {
+    "message": "英文音色"
+  },
+  "speechChinese": {
+    "message": "中文音色"
+  },
+  "speechPreviewEnglish": {
+    "message": "试听英文"
+  },
+  "speechPreviewChinese": {
+    "message": "试听中文"
+  },
+  "speechAutoVoice": {
+    "message": "自动选择 · $1"
+  },
+  "speechVoiceGone": {
+    "message": "$1 不可用 · 暂用自动选择"
   }
 }
