@@ -190,12 +190,29 @@ function mount() {
     latestSettingsRead = read;
     return read;
   }
-  const initializeReading = Promise.all([
-    refresh(), call<SiteTranslationEngine | null>({ action: 'siteTranslation' }).catch(() => null)
-  ]).then(([, engine]) => {
-    readingReady = true;
-    if (engine && !stage.hidden) void reader.restore(engine).catch(reportToggleFailure);
-  }).catch(() => {});
+  let readingRevision = 0;
+  function loadReading() {
+    const revision = readingRevision;
+    return Promise.all([
+      refresh(), call<SiteTranslationEngine | null>({ action: 'siteTranslation' }).catch(() => null)
+    ]).then(([, engine]) => {
+      if (revision !== readingRevision) return;
+      readingReady = true;
+      if (engine && !stage.hidden) void reader.restore(engine).catch(reportToggleFailure);
+    }).catch(() => {});
+  }
+  let initializeReading = loadReading();
+  // A back/forward cache restore skips mount(). The site setting may have
+  // changed on the other page, and pending extension messages may be gone.
+  window.addEventListener('pagehide', event => {
+    if (!event.isTrusted || !event.persisted) return;
+    readingRevision++;
+    readingReady = false;
+    reader.close();
+  });
+  window.addEventListener('pageshow', event => {
+    if (event.isTrusted && event.persisted) initializeReading = loadReading();
+  });
   chrome.storage.onChanged.addListener(() => { void refresh().catch(() => {}); });
 
   async function openTool(tool: Tool) {

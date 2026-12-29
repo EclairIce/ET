@@ -2,6 +2,15 @@
 
 ## 未发布 · Unreleased
 
+## 0.1.7 · 2026-12-29
+
+- 修复在同一标签页打开子链接并返回后，部分页面不再自动翻译的问题。返回时仍会遵循本站翻译开关。
+- 英译中时，中文占比达到 90% 的帖子或正文块会整块跳过，避免单独一行英文术语触发整帖翻译。汉字按字、英文按词统计。
+- Fixed automatic translation after following a link and going back in the same tab. ET respects the site's translation setting on return.
+- English-to-Chinese translation now skips posts and text blocks that are at least 90% Chinese, counting Han characters and English words. An English term on a separate line no longer triggers a duplicate translation of the whole post.
+
+[GitHub Release v0.1.7](https://github.com/EclairIce/ET/releases/tag/v0.1.7)
+
 ## 0.1.6 · 2026-12-15
 
 - 划词弹窗支持分别朗读原文和译文，再次点击即可停止。

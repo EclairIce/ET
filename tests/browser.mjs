@@ -14,7 +14,7 @@ export async function until(read, description, timeout = 8000) {
   throw new Error('Timed out: ' + description);
 }
 
-export async function startExtension(t, { viewport = { width: 1060, height: 740 }, args = [], locale = 'zh-CN', ignoreCertificateErrors = false } = {}) {
+export async function startExtension(t, { viewport = { width: 1060, height: 740 }, args = [], locale = 'zh-CN', ignoreCertificateErrors = false, backForwardCache = false } = {}) {
   const profile = await mkdtemp(join(tmpdir(), 'et-browser-test-'));
   const extensionDirectory = resolve(process.env.ET_EXTENSION_DIR ?? 'dist');
   let context;
@@ -34,6 +34,7 @@ export async function startExtension(t, { viewport = { width: 1060, height: 740 
   context = await chromium.launchPersistentContext(join(profile, 'browser'), {
     ...launch,
     channel: 'chromium',
+    ignoreDefaultArgs: backForwardCache ? ['--disable-back-forward-cache'] : [],
     headless: true,
     viewport,
     args: [

@@ -20,6 +20,15 @@ const utf8 = new TextEncoder();
 const clean = (text: string) => text.replace(/\s+/g, ' ').trim();
 const paragraphs = (text: string) => text.split(/\r?\n+/).map(clean).filter(Boolean);
 const withoutMarkers = (text: string) => text.replace(/⟦ET\d+⟧/g, ' ');
+function mostlyChinese(text: string) {
+  const source = withoutMarkers(text);
+  const han = (source.match(/\p{Script=Han}/gu) ?? []).length;
+  if (!han) return false;
+  // Count English words, not letters, so a long name or command can't outweigh the post.
+  const words = (source.match(/[A-Za-z]+/g) ?? []).length;
+  return han >= 9 * words;
+}
+
 function isSourceText(text: string, direction: Task['direction'], minLatin = 1) {
   const source = withoutMarkers(text);
   const latin = (source.match(/[A-Za-z]/g) ?? []).length;
@@ -63,6 +72,7 @@ export class Reader {
   private translatedAny = false;
   private reportedFailure = false;
   private scheduled = false;
+  private navigationTimer?: number;
   private point = 0;
   private entries = new Map<string, Usage>();
   private intersection = new IntersectionObserver(changes => {
@@ -76,9 +86,21 @@ export class Reader {
 
   constructor(public prefs: Prefs, private notice: (message: string, actions?: [string, () => void][]) => void, private change: (enabled: boolean, phase: ReadingPhase) => void) {
     this.observer.observe(document.documentElement, { childList: true, characterData: true, subtree: true, attributes: true, attributeFilter: ['hidden','aria-hidden','open'] });
-    window.addEventListener('popstate', () => this.checkArticle());
-    const navigation = (window as Window & { navigation?: EventTarget }).navigation;
-    navigation?.addEventListener('currententrychange', () => this.checkArticle());
+    const navigate = () => {
+      this.checkArticle();
+      // Cached views may reappear through CSS alone, after the history event.
+      if (!this.readingStarted) return;
+      clearTimeout(this.navigationTimer);
+      const recheck = () => {
+        if (!this.checkArticle() && this.readingStarted) this.scanReading();
+      };
+      this.navigationTimer = window.setTimeout(() => {
+        recheck();
+        if (this.readingStarted && !this.blocks.size) this.navigationTimer = window.setTimeout(recheck, 1250);
+      }, 250);
+    };
+    window.addEventListener('popstate', navigate);
+    window.navigation?.addEventListener('currententrychange', navigate);
   }
 
   get engine(): Engine { return this.pageEngine ?? this.prefs.engine; }
@@ -91,7 +113,7 @@ export class Reader {
 
   private updatePhase() {
     if (!this.enabled) this.change(false, 'original');
-    else if (this.queue.size) this.change(true, 'translating');
+    else if (this.inFlight || this.queue.size) this.change(true, 'translating');
     else if (this.reportedFailure) this.change(true, this.translatedAny ? 'partiallyTranslated' : 'translationFailed');
     else if (this.translatedAny) this.change(true, 'bilingual');
     else {
@@ -235,7 +257,8 @@ export class Reader {
       const previous = this.blocks.get(node);
       const longEnough = this.prefs.area === 'all' ? 1 : 3;
       const declared = node.closest('[lang]')?.getAttribute('lang')?.toLowerCase().split(/[-_]/)[0];
-      const sourceMatch = paragraphs(source).some(part => isSourceText(part, this.prefs.webDirection, longEnough));
+      const sourceMatch = !(this.prefs.webDirection === 'en-zh' && mostlyChinese(source))
+        && paragraphs(source).some(part => isSourceText(part, this.prefs.webDirection, longEnough));
       const otherDeclared = Boolean(declared && declared !== 'en' && declared !== 'zh');
       if (!sourceMatch || otherDeclared) {
         if (previous) { this.detach(previous); this.blocks.delete(node); this.intersection.unobserve(node); }
@@ -453,9 +476,11 @@ export class Reader {
       }
       display(confirmed);
     } finally {
-      this.inFlight = false;
-      this.updatePhase();
-      this.schedule();
+      if (current()) {
+        this.inFlight = false;
+        this.updatePhase();
+        this.schedule();
+      }
     }
   }
   private attach(block: Block, translated: string, error?: string) {
@@ -502,6 +527,7 @@ export class Reader {
   }
   private clearReading() {
     this.generation++;
+    this.inFlight = false;
     this.translatedAny = false;
     this.reportedFailure = false;
     for (const [requestId, controller] of this.requests) {
@@ -514,6 +540,7 @@ export class Reader {
     this.blocks.clear();
   }
   close() {
+    clearTimeout(this.navigationTimer);
     this.enabled = false;
     this.readingStarted = false;
     this.localInPanel = false;

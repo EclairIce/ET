@@ -411,3 +411,114 @@ test('one DOM text block keeps three original paragraph slots across provider re
   assert.equal(await retry.count(), 0);
   assert.deepEqual(requested.slice(5), [first, failed, third, failed]);
 });
+
+test('back/forward cache restores the current site setting without another orb click', { timeout: 35000 }, async t => {
+  const { context, page } = await startExtension(t, { backForwardCache: true });
+  const requested = [];
+  await context.route('https://reader.example/**', route => route.fulfill({
+    contentType: 'text/html; charset=utf-8',
+    body: '<!doctype html><main><a href="/detail">详情</a><p>'
+      + (route.request().url().endsWith('/detail') ? posts.second : posts.first)
+      + '</p></main><script>onpageshow = event => { window.restored = event.persisted; };</script>'
+  }));
+  await context.route('https://translate.googleapis.com/translate_a/single**', async route => {
+    const source = new URL(route.request().url()).searchParams.get('q');
+    requested.push(source);
+    await route.fulfill({ json: [[['译文 ' + source, source]]] });
+  });
+
+  await page.goto('https://reader.example/home');
+  const tools = await pageTools(context, page);
+  await until(async () => (await tools.status())?.endsWith('原文'), 'original home');
+  await page.getByRole('link').click();
+  await page.waitForURL('**/detail');
+  await tools.clickOrb();
+  const translation = page.locator('[data-et-translation]');
+  await translation.getByText('译文 ' + posts.second).waitFor();
+  await page.goBack({ waitUntil: 'commit' });
+  await until(() => page.evaluate(() => window.restored), 'home restored from back/forward cache');
+  await translation.getByText('译文 ' + posts.first).waitFor();
+  await page.goForward({ waitUntil: 'commit' });
+  await translation.getByText('译文 ' + posts.second).waitFor();
+  await page.goBack({ waitUntil: 'commit' });
+  await translation.getByText('译文 ' + posts.first).waitFor();
+  assert.equal(await translation.count(), 1);
+  assert.deepEqual(requested, [posts.second, posts.first], 'cached text does not need new requests');
+  await tools.clickOrb();
+  await until(async () => (await tools.status())?.endsWith('原文'), 'disabled on home');
+  await page.goForward({ waitUntil: 'commit' });
+  await until(() => page.evaluate(() => window.restored), 'detail restored from back/forward cache');
+  await until(async () => (await tools.status())?.endsWith('原文'), 'cached detail follows disabled setting');
+  assert.equal(await translation.count(), 0);
+  assert.deepEqual(requested, [posts.second, posts.first]);
+});
+
+test('back to a cached SPA view that becomes visible after popstate resumes translation', { timeout: 25000 }, async t => {
+  const { context, page } = await startExtension(t);
+  const requested = [];
+  await context.route('https://reader.example/home', route => route.fulfill({
+    contentType: 'text/html; charset=utf-8',
+    body: '<!doctype html><style>.away #home, body:not(.away) #detail { display:none }</style>'
+      + '<main><section id="home"><a href="/detail">详情</a><p>' + posts.first + '</p></section>'
+      + '<section id="detail"><p>' + posts.second + '</p></section></main>'
+      + '<script>document.querySelector("a").onclick = event => {event.preventDefault();'
+      + 'document.body.className = "away"; history.pushState({}, "", "/detail");};'
+      + 'onpopstate = () => setTimeout(() => { document.body.className = ""; }, 100);</script>'
+  }));
+  await context.route('https://translate.googleapis.com/translate_a/single**', async route => {
+    const source = new URL(route.request().url()).searchParams.get('q');
+    requested.push(source);
+    await route.fulfill({ json: [[['译文 ' + source, source]]] });
+  });
+  await page.goto('https://reader.example/home');
+  const tools = await pageTools(context, page);
+  await tools.clickOrb();
+  const home = page.locator('#home [data-et-translation]');
+  await home.waitFor();
+  await page.getByRole('link').click();
+  await page.locator('#detail [data-et-translation]').waitFor();
+  await page.goBack();
+  await home.waitFor();
+  assert.equal(await home.count(), 1);
+  assert.deepEqual(requested, [posts.first, posts.second, posts.first]);
+  await page.getByRole('link').click();
+  await page.locator('#detail [data-et-translation]').waitFor();
+  await tools.clickOrb();
+  await page.goBack();
+  await page.locator('#home').waitFor();
+  await until(async () => (await tools.status())?.endsWith('原文'), 'back respects manual disable');
+  assert.equal(await home.count(), 0);
+  assert.deepEqual(requested, [posts.first, posts.second, posts.first, posts.second]);
+});
+
+test('English to Chinese skips 90% Chinese posts even with English lines or commands', async t => {
+  const { context, page } = await startExtension(t);
+  const requested = [];
+  const sample = [
+    'Grok Bot工程师Lauren Tan预测，到2027年，Agent可能只需3个Skills就能替你做决策🔥',
+    '她分享了自己最近在新项目中使用的三个Skills，这条推文已经有7000多个赞、8000多个收藏了。',
+    '1. /design-principles（设计原则）',
+    '当面临不同的选择时，你会遵循哪些长期不变的原则来做决策？'
+  ].join('<br><br>');
+  await context.route('https://x.com/home', route => route.fulfill({
+    contentType: 'text/html; charset=utf-8',
+    body: '<!doctype html><main data-testid="primaryColumn">'
+      + post('example', sample, 'zh')
+      + post('boundary', '这里共有九个汉字啊！🔥 2027<br>Skills', 'en')
+      + post('english', posts.first) + '</main>'
+  }));
+  await context.route('https://translate.googleapis.com/translate_a/single**', async route => {
+    const source = new URL(route.request().url()).searchParams.get('q');
+    requested.push(source);
+    await route.fulfill({ json: [[['译文 ' + source, source]]] });
+  });
+  await page.goto('https://x.com/home');
+  const tools = await pageTools(context, page);
+  await tools.clickOrb();
+  await page.locator('#english [data-et-translation]').waitFor();
+  assert.equal(await page.locator('[data-et-translation]').count(), 1);
+  assert.deepEqual(requested, [posts.first]);
+  await page.locator('#english [data-testid="tweetText"]').evaluate((node, html) => { node.innerHTML = html; }, sample);
+  await page.locator('#english [data-et-translation]').waitFor({ state: 'detached' });
+  assert.deepEqual(requested, [posts.first]);
+});
