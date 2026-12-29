@@ -3,7 +3,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { checkVersion, publicRelease } from './release.mjs';
 
 const api = 'https://chromewebstore.googleapis.com';
-const help = 'Usage: npm run release:chrome -- [status | submit <X.Y.Z> | publish <X.Y.Z>]';
+const help = 'Usage: npm run release:chrome -- [status | submit <X.Y.Z> | publish <X.Y.Z> | cancel <X.Y.Z>]';
 const blockedRevision = new Set(['PENDING_REVIEW', 'STAGED']);
 const versions = revision => revision?.distributionChannels?.map(channel => channel.crxVersion) ?? [];
 
@@ -15,14 +15,14 @@ function itemName(env) {
   return 'publishers/' + publisher + '/items/' + item;
 }
 
-async function requestJson(fetcher, url, options) {
+async function requestJson(fetcher, url, options, { allowEmpty = false } = {}) {
   const response = await fetcher(url, { ...options, redirect: 'error', signal: AbortSignal.timeout(35_000) });
   const data = await response.json().catch(() => undefined);
   if (!response.ok) {
     const message = data?.error?.message ?? data?.error_description;
     throw new Error('Chrome Web Store API returned HTTP ' + response.status + (message ? ' — ' + message : ''));
   }
-  if (!data) throw new Error('Chrome Web Store API returned no JSON. Check the item status before retrying.');
+  if (!data && !allowEmpty) throw new Error('Chrome Web Store API returned no JSON. Check the item status before retrying.');
   return data;
 }
 
@@ -55,7 +55,7 @@ function display(status) {
 export async function runChromeStore(action, version, {
   env = process.env, fetcher = fetch, release = publicRelease, wait = delay
 } = {}) {
-  if (!['status', 'submit', 'publish'].includes(action) || (action === 'status' && version !== undefined)) {
+  if (!['status', 'submit', 'publish', 'cancel'].includes(action) || (action === 'status' && version !== undefined)) {
     throw new Error(help);
   }
   if (action !== 'status') checkVersion(version);
@@ -76,9 +76,26 @@ export async function runChromeStore(action, version, {
   });
 
   const before = await status();
-  if (action === 'status' || versions(before.publishedItemRevisionStatus).includes(version)) return display(before);
-
   const pending = before.submittedItemRevisionStatus;
+  const published = versions(before.publishedItemRevisionStatus);
+  if (action === 'cancel') {
+    // The API cancels the item's current submission, without a version parameter.
+    const submitted = versions(pending);
+    if (!blockedRevision.has(pending?.state) || !submitted.length || submitted.some(v => v !== version)
+      || published.includes(version) || before.lastAsyncUploadState === 'IN_PROGRESS') {
+      throw new Error('Cannot cancel: check the active submission version, publication and upload status.');
+    }
+    await requestJson(fetcher, api + '/v2/' + name + ':cancelSubmission', { method: 'POST', headers }, { allowEmpty: true });
+    const after = await status();
+    const remaining = after.submittedItemRevisionStatus;
+    if ((remaining != null && (remaining.state !== 'CANCELLED' || versions(remaining).some(v => v !== version)))
+      || versions(after.publishedItemRevisionStatus).includes(version)) {
+      throw new Error('Cancellation is not confirmed. Check status before retrying.');
+    }
+    return display(after);
+  }
+  if (action === 'status' || published.includes(version)) return display(before);
+
   if (action === 'publish') {
     if (pending?.state !== 'STAGED' || !versions(pending).includes(version)) {
       throw new Error('Only the requested version in STAGED state can be published. Check status first.');

@@ -20,7 +20,7 @@ function responses(entries) {
     const [suffix, value, verify] = next;
     assert(url.endsWith(suffix));
     verify?.(options);
-    return Response.json(value);
+    return value instanceof Response ? value : Response.json(value);
   };
 }
 
@@ -105,4 +105,46 @@ test('Chrome status can refresh an OAuth token without making a store write', as
   const result = await runChromeStore('status', undefined, { env: credentials, fetcher: responses(calls) });
   assert.deepEqual(result.published, { state: 'PUBLISHED', versions: ['0.1.1'] });
   assert.equal(calls.length, 0);
+});
+
+test('Chrome cancellation checks the version, posts an empty body and verifies cancellation', async () => {
+  for (const [state, result] of [['PENDING_REVIEW', revision('CANCELLED', version)], ['STAGED', undefined]]) {
+    const calls = [
+      [':fetchStatus', status(revision(state, version))],
+      ['/v2/' + name + ':cancelSubmission', new Response(null, { status: 204 }), options => {
+        assert.equal(options.method, 'POST');
+        assert.equal(options.body, undefined);
+        assert.equal(options.headers.Authorization, 'Bearer sample-access-token');
+      }],
+      [':fetchStatus', status(result)]
+    ];
+    const after = await runChromeStore('cancel', version, { env, fetcher: responses(calls) });
+    assert.deepEqual(after.published, { state: 'PUBLISHED', versions: ['0.1.1'] });
+    assert.equal(after.submitted?.state, result?.state);
+    assert.equal(calls.length, 0);
+  }
+});
+
+test('Chrome cancellation refuses unrelated, ambiguous, published and inactive versions without writing', async () => {
+  const pending = revision('PENDING_REVIEW', version);
+  const mixed = { ...pending, distributionChannels: [{ crxVersion: version }, { crxVersion: '0.1.3' }] };
+  for (const before of [
+    status(), status(revision('STAGED', '0.1.3')), status(revision('CANCELLED', version)),
+    status({ state: 'PENDING_REVIEW' }), status(mixed), status(pending, 'IN_PROGRESS'),
+    { ...status(pending), publishedItemRevisionStatus: revision('PUBLISHED', version) }
+  ]) {
+    const calls = [[':fetchStatus', before]];
+    await assert.rejects(runChromeStore('cancel', version, { env, fetcher: responses(calls) }), /Cannot cancel/);
+    assert.equal(calls.length, 0);
+  }
+});
+
+test('Chrome cancellation does not retry a write if the submission is still pending or the API rejects it', async () => {
+  const pending = status(revision('PENDING_REVIEW', version));
+  const calls = [[':fetchStatus', pending], [':cancelSubmission', {}], [':fetchStatus', pending]];
+  await assert.rejects(runChromeStore('cancel', version, { env, fetcher: responses(calls) }), /not confirmed/);
+  assert.equal(calls.length, 0);
+  const denied = [[':fetchStatus', pending], [':cancelSubmission', new Response(null, { status: 403 })]];
+  await assert.rejects(runChromeStore('cancel', version, { env, fetcher: responses(denied) }), /HTTP 403/);
+  assert.equal(denied.length, 0);
 });
